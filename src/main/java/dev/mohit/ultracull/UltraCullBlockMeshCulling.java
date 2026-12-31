@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class UltraCullBlockMeshCulling {
     private static final int MAX_DDA_STEPS = 64;
     private static final int MAX_TRACKED_CULLED_SECTIONS = 4096;
-    private static final int MAX_REBUILDS_PER_FRAME = 24;
+    private static final int MAX_REBUILDS_PER_FRAME = 4;
     private static final double[] SAMPLE_COORDS = {0.08D, 0.29D, 0.50D, 0.71D, 0.92D};
     private static final int[] FAST_U = {2, 0, 4, 0, 4};
     private static final int[] FAST_V = {2, 0, 0, 4, 4};
@@ -91,18 +91,24 @@ public final class UltraCullBlockMeshCulling {
 
     /** Called on Sodium's worker thread at the start of each section mesh build. */
     public static void beginBuild() {
+        // Avoid allocating thread-local build state on every Sodium mesh build
+        // while the experimental feature is disabled (the normal/default path).
+        if (!enabled) {
+            BUILD.remove();
+            return;
+        }
         int rayBudget;
         long maxBuildNanos;
         UltraCullCullingEngine.Quality quality = UltraCullCullingEngine.getQuality();
         if (quality == UltraCullCullingEngine.Quality.FAST) {
-            rayBudget = 768;
-            maxBuildNanos = 350_000L;
+            rayBudget = 96;
+            maxBuildNanos = 100_000L;
         } else if (quality == UltraCullCullingEngine.Quality.PRECISE) {
-            rayBudget = 1536;
-            maxBuildNanos = 850_000L;
+            rayBudget = 192;
+            maxBuildNanos = 250_000L;
         } else {
-            rayBudget = 1024;
-            maxBuildNanos = 600_000L;
+            rayBudget = 128;
+            maxBuildNanos = 160_000L;
         }
 
         // Capture one camera/quality snapshot per section build.
@@ -307,6 +313,9 @@ public final class UltraCullBlockMeshCulling {
     public static void onManagerUpdated(Object manager, Camera camera) {
         CameraSnapshot snapshot = cameraSnapshot;
         if (manager == null || snapshot == null) return;
+        // With block-mesh culling off, do no camera-bucket work or rebuild scheduling
+        // unless a toggle/world change left restoration work pending.
+        if (!enabled && !forceRefresh && PENDING_REBUILDS.isEmpty()) return;
 
         CameraBucket bucket = new CameraBucket(snapshot);
         boolean bucketChanged = !bucket.equals(lastBucket);
@@ -321,16 +330,19 @@ public final class UltraCullBlockMeshCulling {
                 enqueueRebuild(section);
             }
 
-            int centerX = floorToSection(snapshot.x);
-            int centerY = floorToSection(snapshot.y);
-            int centerZ = floorToSection(snapshot.z);
-            // Queue only the nearby 3x3x3 section cube; drain it over multiple frames.
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    for (int dz = -1; dz <= 1; dz++) {
-                        int sectionY = centerY + dy;
-                        if (sectionY >= 0 && sectionY <= 15) {
-                            enqueueRebuild(new SectionKey(centerX + dx, sectionY, centerZ + dz));
+            // Rebuild nearby meshes only while enabling the experimental feature.
+            // Disabling it only restores sections that actually had culled geometry.
+            if (enabled) {
+                int centerX = floorToSection(snapshot.x);
+                int centerY = floorToSection(snapshot.y);
+                int centerZ = floorToSection(snapshot.z);
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dy = -1; dy <= 1; dy++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            int sectionY = centerY + dy;
+                            if (sectionY >= 0 && sectionY <= 15) {
+                                enqueueRebuild(new SectionKey(centerX + dx, sectionY, centerZ + dz));
+                            }
                         }
                     }
                 }
@@ -520,10 +532,11 @@ public final class UltraCullBlockMeshCulling {
         CameraBucket(CameraSnapshot camera) {
             // Occlusion is determined by eye position, not view rotation. Refresh
             // on each crossed block coordinate without rebuilding on every mouse turn.
-            // Quarter-block buckets reduce stale camera-specific meshes during sub-block movement.
-            this.x = (int) Math.floor(camera.x * 4.0D);
-            this.y = (int) Math.floor(camera.y * 4.0D);
-            this.z = (int) Math.floor(camera.z * 4.0D);
+            // Full-block buckets avoid repeated mesh rebuild waves during tiny camera movements.
+            // The feature is experimental; conservative block tests still fail open at uncertain edges.
+            this.x = (int) Math.floor(camera.x);
+            this.y = (int) Math.floor(camera.y);
+            this.z = (int) Math.floor(camera.z);
         }
 
         @Override public boolean equals(Object obj) {
