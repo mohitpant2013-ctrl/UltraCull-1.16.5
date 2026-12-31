@@ -1,29 +1,35 @@
-# UltraCull 0.4.0 validation notes
+# UltraCull 0.4.1 validation notes
 
-## Checks completed
+## Verified in GitHub Actions
 
-- Confirmed against the upstream Sodium source that 0.1.0 and 0.2.0 both expose
-  `BlockRenderer.renderModel(...)` with the same seven logical arguments and a
-  boolean return. The fifth buffer argument differs between versions, so the
-  shared mixin uses a coerced reference parameter for that argument.
-- Confirmed both versions call the block renderer from their chunk-section mesh
-  rebuild task, and that Sodium 0.1.0 and 0.2.0 have different frame-update names
-  (`updateGraph(...)` and `update(...)`).
-- Compiled the new DDA, per-block mesh-culling core, and relevant Sodium mixins
-  using `javac -source 8 -target 8` against lightweight API stubs. This checks
-  Java syntax and the modeled signatures, not linkage against the real game jars.
-- Ran the standalone voxel DDA smoke test suite: **8/8 checks passed**.
-- Parsed `fabric.mod.json`, `ultracull.mixins.json`, and `en_us.json` as valid JSON.
+- GitHub Actions run `52994719617` for commit
+  `2ef2a3de12d49710b97ec2806cd2ed0983839dde` completed successfully for
+  UltraCull 0.4.0.
+- The real Fabric Loom 1.6.12 / Gradle 8.7 pipeline completed
+  `compileJava`, `jar`, `remapJar`, `verifyDda`, and `build`.
+- All 8 voxel-DDA smoke tests passed on that build.
+- The remapped JAR was uploaded as GitHub Actions artifact
+  `UltraCull-1.16.5-2ef2a3de12d49710b97ec2806cd2ed0983839dde`.
+- The initial 0.4.0 build had one compile error in the keybinding import. It was
+  corrected from `net.minecraft.client.options.KeyBinding` to
+  `net.minecraft.client.option.KeyBinding`.
+
+## 0.4.1 additions awaiting the next CI run
+
+- Added ported distance, AABB, and vector helper classes adapted from the
+  uploaded DeftFastMath source.
+- The section culling engine now uses the shared distance, interpolation, and
+  ray/AABB helpers.
+- Added additional smoke checks for the helper routines.
+- The next push workflow must pass before 0.4.1 is considered CI-verified.
 
 ## Not completed
 
-- A real Fabric Loom / Gradle build. Gradle is not installed in this authoring
-  environment, and the earlier Gradle distribution download attempt failed.
-- A Minecraft launch with either Sodium build.
-- Visual correctness checks in caves, tunnels, moving terrain, modded block
-  packs, or a long play session.
-- FPS or CPU benchmark. No performance improvement is claimed until measured.
+- Minecraft has not been launched with either Sodium build.
+- Visual correctness in caves, tunnels, open terrain, moving terrain, modded
+  block packs, and long play sessions has not been tested.
+- No FPS or CPU benchmark has been run. No performance increase is claimed
+  until measured on the target hardware.
 
-No compiled JAR is included. Per-block mesh suppression is experimental and is
-off by default. Use a copied world and disable it with **B** if blocks appear to
-pop or disappear incorrectly.
+Per-block mesh suppression is experimental and off by default. Test it in a
+copied world and disable it with **B** if blocks pop, disappear, or stutter.
