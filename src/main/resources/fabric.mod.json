@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "ultracull",
+  "version": "${version}",
+  "name": "UltraCull",
+  "description": "Experimental section occlusion and camera-aware per-block mesh suppression for Sodium 0.1.0 and 0.2.0 on Minecraft 1.16.5.",
+  "authors": [
+    "UltraCull Project"
+  ],
+  "contact": {},
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.mohit.ultracull.UltraCullClient"
+    ]
+  },
+  "mixins": [
+    "ultracull.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.0",
+    "minecraft": "1.16.5",
+    "java": ">=8",
+    "fabric": "*",
+    "sodium": "*"
+  }
+}

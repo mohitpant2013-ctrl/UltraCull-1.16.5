@@ -1,0 +1,109 @@
+package dev.mohit.ultracull;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.options.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.LiteralText;
+import org.lwjgl.glfw.GLFW;
+
+public final class UltraCullClient implements ClientModInitializer {
+    private static KeyBinding toggleKey;
+    private static KeyBinding qualityKey;
+    private static KeyBinding hudKey;
+    private static KeyBinding blockMeshKey;
+    private static boolean hudVisible;
+
+    @Override
+    public void onInitializeClient() {
+        toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.ultracull.toggle", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O,
+                "category.ultracull"));
+        qualityKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.ultracull.quality", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_P,
+                "category.ultracull"));
+        hudKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.ultracull.hud", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_H,
+                "category.ultracull"));
+        blockMeshKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.ultracull.block_mesh", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B,
+                "category.ultracull"));
+
+        ClientChunkEvents.CHUNK_LOAD.register((world, chunk) ->
+                UltraCullCullingEngine.invalidateVisibilityCache());
+        ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
+            UltraCullCullingEngine.invalidateVisibilityCache();
+            // An unloaded occluder may have been hiding blocks in another section.
+            UltraCullBlockMeshCulling.invalidateVisibility();
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (toggleKey.wasPressed()) {
+                UltraCullCullingEngine.setEnabled(!UltraCullCullingEngine.isEnabled());
+                sendMessage(client, "UltraCull section culling: "
+                        + (UltraCullCullingEngine.isEnabled() ? "ON" : "OFF"));
+            }
+            while (qualityKey.wasPressed()) {
+                UltraCullCullingEngine.Quality quality = UltraCullCullingEngine.cycleQuality();
+                UltraCullBlockMeshCulling.invalidateVisibility();
+                sendMessage(client, "UltraCull quality: " + quality.label);
+            }
+            while (hudKey.wasPressed()) {
+                hudVisible = !hudVisible;
+                sendMessage(client, "UltraCull HUD: " + (hudVisible ? "ON" : "OFF"));
+            }
+            while (blockMeshKey.wasPressed()) {
+                UltraCullBlockMeshCulling.setEnabled(!UltraCullBlockMeshCulling.isEnabled());
+                sendMessage(client, "UltraCull per-block mesh culling: "
+                        + (UltraCullBlockMeshCulling.isEnabled() ? "ON (experimental)" : "OFF"));
+            }
+        });
+
+        HudRenderCallback.EVENT.register((matrices, tickDelta) -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (!hudVisible || client.world == null || client.player == null) {
+                return;
+            }
+
+            int y = 7;
+            y = drawLine(client, matrices, "UltraCull section: "
+                    + (UltraCullCullingEngine.isEnabled() ? "ON" : "OFF")
+                    + " | quality: " + UltraCullCullingEngine.getQuality().label, y);
+            y = drawLine(client, matrices, "Sections: "
+                    + UltraCullCullingEngine.getSectionsCulledThisFrame() + " culled / "
+                    + UltraCullCullingEngine.getSectionsTestedThisFrame() + " tested / "
+                    + UltraCullCullingEngine.getSectionsConsideredThisFrame() + " seen", y);
+            y = drawLine(client, matrices, "Section rays: "
+                    + UltraCullCullingEngine.getRaycastsThisFrame() + " / "
+                    + UltraCullCullingEngine.getQuality().rayBudget
+                    + " | cache: " + UltraCullCullingEngine.getCacheSize(), y);
+            y = drawLine(client, matrices, "Block mesh: "
+                    + (UltraCullBlockMeshCulling.isEnabled() ? "ON" : "OFF")
+                    + " | skipped: " + UltraCullBlockMeshCulling.getBlocksSkipped()
+                    + " / tested: " + UltraCullBlockMeshCulling.getBlocksTested(), y);
+            y = drawLine(client, matrices, "Block rays: " + UltraCullBlockMeshCulling.getRaysCast()
+                    + " | pending restore sections: "
+                    + UltraCullBlockMeshCulling.getPendingRestoreSections(), y);
+            y = drawLine(client, matrices, "Budget fallbacks: "
+                    + UltraCullBlockMeshCulling.getBudgetFallbacks()
+                    + " | B: per-block toggle  O: section toggle  P: quality  H: HUD", y);
+        });
+    }
+
+    private static void sendMessage(MinecraftClient client, String message) {
+        if (client.player != null) {
+            client.player.sendMessage(new LiteralText(message), false);
+        }
+    }
+
+    private static int drawLine(MinecraftClient client,
+                                net.minecraft.client.util.math.MatrixStack matrices,
+                                String text, int y) {
+        client.textRenderer.drawWithShadow(matrices, text, 6.0F, (float) y, 0xFFFFFF);
+        return y + 10;
+    }
+}

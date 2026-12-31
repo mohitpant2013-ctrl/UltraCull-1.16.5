@@ -1,0 +1,7 @@
+{
+  "key.ultracull.toggle": "Toggle UltraCull",
+  "key.ultracull.quality": "Cycle UltraCull Quality",
+  "key.ultracull.hud": "Toggle UltraCull HUD",
+  "key.ultracull.block_mesh": "Toggle Experimental Per-Block Mesh Culling",
+  "category.ultracull": "UltraCull"
+}

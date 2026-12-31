@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "refmap": "ultracull-refmap.json",
+  "package": "dev.mohit.ultracull.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "ChunkRenderManagerMixin",
+    "ChunkRenderRebuildTaskMixin",
+    "BlockRendererMixin",
+    "WorldMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
