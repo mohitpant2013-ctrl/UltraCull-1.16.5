@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1
+
+- Fixed the Yarn 1.16.5 keybinding package import (`client.option.KeyBinding`).
+- Ported the reviewed, safe distance, AABB, and vector helper routines from the
+  uploaded DeftFastMath source into UltraCull's math package.
+- Reused the helper methods in section ray/AABB and sample-coordinate code.
+- Added regression checks for distance, AABB, ray-entry, lerp, and vector
+  normalization helpers.
+- Added `DEFTFASTMATH-AUDIT.md` documenting which uploaded components were and
+  were not suitable for integration.
+- Preserved the uploaded DeftFastMath MIT license notice.
+
 ## 0.4.0
 
 - Added opt-in per-block mesh suppression at Sodium's shared
@@ -41,9 +53,7 @@
 
 - Initial experimental Sodium 0.2.0 section-level occlusion prototype.
 
-## GitHub CI preparation
+## GitHub CI
 
-- Added a GitHub Actions workflow using Java 17 and Gradle 8.7.
-- CI runs the Fabric Loom build plus the standalone voxel-DDA smoke checks.
-- Successful runs upload the built mod JAR as a workflow artifact.
-- Added a Gradle `verifyDda` task and wired it into `check`.
+- GitHub Actions installs Java 17 and Gradle 8.7.
+- CI runs `clean build verifyDda` and uploads the remapped JAR as an artifact.
