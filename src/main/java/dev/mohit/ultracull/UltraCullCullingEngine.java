@@ -1,5 +1,8 @@
 package dev.mohit.ultracull;
 
+import dev.mohit.ultracull.math.BoundingBoxMath;
+import dev.mohit.ultracull.math.DistanceMath;
+import dev.mohit.ultracull.math.VectorMath;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
@@ -253,7 +256,7 @@ public final class UltraCullCullingEngine {
         double dx = minX + 8.0D - cameraPos.x;
         double dy = minY + 8.0D - cameraPos.y;
         double dz = minZ + 8.0D - cameraPos.z;
-        double distanceSquared = dx * dx + dy * dy + dz * dz;
+        double distanceSquared = DistanceMath.euclideanSq(dx, dy, dz);
         if (distanceSquared < MIN_CULL_DISTANCE_SQUARED
                 || distanceSquared > quality.maxDistance * quality.maxDistance) {
             return false;
@@ -371,10 +374,10 @@ public final class UltraCullCullingEngine {
                                     double maxX, double maxY, double maxZ,
                                     int grid) {
         for (int a = 0; a < grid; a++) {
-            double sampleA = lerp(lowA + 0.025D, highA - 0.025D,
+            double sampleA = VectorMath.lerp(lowA + 0.025D, highA - 0.025D,
                     grid == 1 ? 0.5D : (double) a / (grid - 1));
             for (int b = 0; b < grid; b++) {
-                double sampleB = lerp(lowB + 0.025D, highB - 0.025D,
+                double sampleB = VectorMath.lerp(lowB + 0.025D, highB - 0.025D,
                         grid == 1 ? 0.5D : (double) b / (grid - 1));
                 Vec3d end;
                 if (axis == 0) {
@@ -398,7 +401,8 @@ public final class UltraCullCullingEngine {
                                                    Vec3d start, Vec3d end,
                                                    double minX, double minY, double minZ,
                                                    double maxX, double maxY, double maxZ) {
-        double entryT = rayBoxEntry(start, end, minX, minY, minZ, maxX, maxY, maxZ);
+        double entryT = BoundingBoxMath.rayBoxEntryFraction(start.x, start.y, start.z,
+                end.x, end.y, end.z, minX, minY, minZ, maxX, maxY, maxZ);
         if (Double.isInfinite(entryT) || entryT <= 0.0D) {
             return false;
         }
@@ -426,63 +430,16 @@ public final class UltraCullCullingEngine {
         if (entryBeforeMargin <= 0.0D) {
             return false;
         }
-        double rayLengthSquared = start.squaredDistanceTo(end);
+        double rayLengthSquared = DistanceMath.euclideanSq(end.x - start.x, end.y - start.y, end.z - start.z);
         if (rayLengthSquared < 1.0E-8D) {
             return false;
         }
 
         // Squared-distance comparison avoids a square root for every raycast.
-        return start.squaredDistanceTo(hit.getPos())
-                < entryBeforeMargin * entryBeforeMargin * rayLengthSquared;
-    }
-
-    private static double rayBoxEntry(Vec3d start, Vec3d end,
-                                      double minX, double minY, double minZ,
-                                      double maxX, double maxY, double maxZ) {
-        double dx = end.x - start.x;
-        double dy = end.y - start.y;
-        double dz = end.z - start.z;
-        double tMin = 0.0D;
-        double tMax = 1.0D;
-
-        if (Math.abs(dx) < 1.0E-9D) {
-            if (start.x < minX || start.x > maxX) return Double.POSITIVE_INFINITY;
-        } else {
-            double t1 = (minX - start.x) / dx;
-            double t2 = (maxX - start.x) / dx;
-            if (t1 > t2) { double swap = t1; t1 = t2; t2 = swap; }
-            tMin = Math.max(tMin, t1);
-            tMax = Math.min(tMax, t2);
-            if (tMin > tMax) return Double.POSITIVE_INFINITY;
-        }
-
-        if (Math.abs(dy) < 1.0E-9D) {
-            if (start.y < minY || start.y > maxY) return Double.POSITIVE_INFINITY;
-        } else {
-            double t1 = (minY - start.y) / dy;
-            double t2 = (maxY - start.y) / dy;
-            if (t1 > t2) { double swap = t1; t1 = t2; t2 = swap; }
-            tMin = Math.max(tMin, t1);
-            tMax = Math.min(tMax, t2);
-            if (tMin > tMax) return Double.POSITIVE_INFINITY;
-        }
-
-        if (Math.abs(dz) < 1.0E-9D) {
-            if (start.z < minZ || start.z > maxZ) return Double.POSITIVE_INFINITY;
-        } else {
-            double t1 = (minZ - start.z) / dz;
-            double t2 = (maxZ - start.z) / dz;
-            if (t1 > t2) { double swap = t1; t1 = t2; t2 = swap; }
-            tMin = Math.max(tMin, t1);
-            tMax = Math.min(tMax, t2);
-            if (tMin > tMax) return Double.POSITIVE_INFINITY;
-        }
-
-        return tMin;
-    }
-
-    private static double lerp(double start, double end, double delta) {
-        return start + (end - start) * delta;
+        Vec3d hitPosVector = hit.getPos();
+        double hitDistanceSquared = DistanceMath.euclideanSq(hitPosVector.x - start.x,
+                hitPosVector.y - start.y, hitPosVector.z - start.z);
+        return hitDistanceSquared < entryBeforeMargin * entryBeforeMargin * rayLengthSquared;
     }
 
     private static long packSectionPos(int x, int y, int z) {
