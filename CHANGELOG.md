@@ -37,3 +37,12 @@ Other changes:
 - Ported the reviewed DeftFastMath distance, AABB, and vector helpers.
 - Added geometry helper regression checks and documented the archive audit.
 - Retained the upstream MIT notice.
+
+
+## 0.6.0 — SmoothCore performance-first defaults
+
+- Disabled section occlusion by default because Sodium already performs baseline culling and extra raycasts can regress CPU-bound systems.
+- Kept experimental per-block mesh suppression disabled by default.
+- Reduced section ray budgets and best-effort CPU time ceilings substantially.
+- Switched the default quality profile to Fast.
+- Updated benchmark guidance to compare average FPS and frame-time consistency rather than assuming culling helps.
