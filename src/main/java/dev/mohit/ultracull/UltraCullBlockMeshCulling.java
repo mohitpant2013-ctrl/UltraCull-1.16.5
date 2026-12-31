@@ -49,7 +49,11 @@ public final class UltraCullBlockMeshCulling {
 
     private static volatile boolean enabled;
     private static volatile CameraSnapshot cameraSnapshot;
-    private static volatile CameraBucket lastBucket;
+    // Primitive bucket state avoids allocating a CameraBucket on every renderer update.
+    private static int lastBucketX;
+    private static int lastBucketY;
+    private static int lastBucketZ;
+    private static boolean lastBucketValid;
     private static volatile boolean forceRefresh;
     private static volatile long cameraGeneration;
 
@@ -323,10 +327,16 @@ public final class UltraCullBlockMeshCulling {
         // unless a toggle/world change left restoration work pending.
         if (!enabled && !forceRefresh && PENDING_REBUILDS.isEmpty()) return;
 
-        CameraBucket bucket = new CameraBucket(snapshot);
-        boolean bucketChanged = !bucket.equals(lastBucket);
+        int bucketX = (int) Math.floor(snapshot.x);
+        int bucketY = (int) Math.floor(snapshot.y);
+        int bucketZ = (int) Math.floor(snapshot.z);
+        boolean bucketChanged = !lastBucketValid
+                || bucketX != lastBucketX || bucketY != lastBucketY || bucketZ != lastBucketZ;
         boolean mustRefresh = forceRefresh || (enabled && bucketChanged);
-        lastBucket = bucket;
+        lastBucketX = bucketX;
+        lastBucketY = bucketY;
+        lastBucketZ = bucketZ;
+        lastBucketValid = true;
 
         if (mustRefresh) {
             cameraGeneration++;
@@ -529,30 +539,6 @@ public final class UltraCullBlockMeshCulling {
 
         CameraSnapshot(double x, double y, double z) {
             this.x = x; this.y = y; this.z = z;
-        }
-    }
-
-    private static final class CameraBucket {
-        final int x, y, z;
-
-        CameraBucket(CameraSnapshot camera) {
-            // Occlusion is determined by eye position, not view rotation. Refresh
-            // on each crossed block coordinate without rebuilding on every mouse turn.
-            // Full-block buckets avoid repeated mesh rebuild waves during tiny camera movements.
-            // The feature is experimental; conservative block tests still fail open at uncertain edges.
-            this.x = (int) Math.floor(camera.x);
-            this.y = (int) Math.floor(camera.y);
-            this.z = (int) Math.floor(camera.z);
-        }
-
-        @Override public boolean equals(Object obj) {
-            if (!(obj instanceof CameraBucket)) return false;
-            CameraBucket other = (CameraBucket) obj;
-            return x == other.x && y == other.y && z == other.z;
-        }
-
-        @Override public int hashCode() {
-            return ((x * 31) + y) * 31 + z;
         }
     }
 
