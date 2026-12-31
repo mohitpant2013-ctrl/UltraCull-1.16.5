@@ -1,4 +1,4 @@
-# UltraCull 0.7.1 — Minecraft 1.16.5 Fabric + Sodium
+# UltraCull 0.7.2 — Minecraft 1.16.5 Fabric + Sodium
 
 UltraCull is an experimental client-side addon. Sodium already performs frustum and face culling, so extra occlusion tests can cost more CPU time than they save on some systems.
 
@@ -64,3 +64,9 @@ These changes reduce overhead and rebuild churn; they are not an FPS guarantee. 
 - Remove the unsupported Mixin `@At("THROW")` injection that caused startup failure on the supplied Mixin runtime.
 - Keep build-state cleanup on normal returns; if a worker build throws, the next build replaces and accounts for stale thread-local state.
 - Enforce the existing per-build time ceiling inside the block-ray loop, so experimental culling stops when its CPU budget is exhausted and fails open.
+
+
+## 0.7.2 — Renderer update-loop allocation reduction
+
+- Replace the per-update `CameraBucket` object allocation and equality/hash work with three primitive coordinate comparisons.
+- Preserve the same whole-block camera bucket boundaries and refresh behavior; this is a small CPU/allocation reduction, not a promised FPS increase.
