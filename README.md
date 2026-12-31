@@ -1,4 +1,4 @@
-# UltraCull 0.6.0 — Minecraft 1.16.5 Fabric + Sodium
+# UltraCull 0.7.0 — Minecraft 1.16.5 Fabric + Sodium
 
 UltraCull is an experimental client-side addon. Sodium already performs frustum and face culling, so extra occlusion tests can cost more CPU time than they save on some systems.
 
@@ -47,3 +47,14 @@ Test these configurations separately:
 3. O off, B on (experimental; copied world only).
 
 Keep whichever configuration gives better frame times. Do not assume more culling is automatically faster.
+
+
+## 0.7.0 — Mesh rebuild and worker overhead reduction
+
+- Skip per-build ThreadLocal state creation when experimental block-mesh culling is disabled.
+- Reduce per-section DDA budgets substantially (Fast 96, Balanced 128, Precise 192) and cap build-time culling work more tightly.
+- Change camera invalidation buckets from quarter-block to whole-block movement to reduce rebuild waves.
+- Limit scheduled section rebuilds to four per frame.
+- Only enqueue the nearby 3×3×3 section region when block-mesh culling is enabled; disabling the feature restores only sections previously recorded as culled.
+
+These changes reduce overhead and rebuild churn; they are not an FPS guarantee. Compare frame-time percentiles in the same scene.
