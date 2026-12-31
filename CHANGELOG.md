@@ -46,3 +46,12 @@ Other changes:
 - Reduced section ray budgets and best-effort CPU time ceilings substantially.
 - Switched the default quality profile to Fast.
 - Updated benchmark guidance to compare average FPS and frame-time consistency rather than assuming culling helps.
+
+
+## 0.7.0 — SmoothCore mesh rebuild reduction
+
+- Skip ThreadLocal build-state creation while per-block culling is disabled.
+- Reduce DDA ray budgets and per-build time ceilings by roughly 4–8×.
+- Use whole-block camera buckets instead of quarter-block buckets.
+- Limit scheduled rebuilds to four sections per frame.
+- Avoid enqueueing the nearby 3×3×3 region when disabling block-mesh culling.
