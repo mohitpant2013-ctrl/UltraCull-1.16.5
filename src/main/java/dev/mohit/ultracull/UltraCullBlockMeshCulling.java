@@ -55,6 +55,8 @@ public final class UltraCullBlockMeshCulling {
 
     private static final ThreadLocal<BuildState> BUILD = new ThreadLocal<>();
     private static final ConcurrentMap<SectionKey, Boolean> CULLED_SECTIONS = new ConcurrentHashMap<>();
+    private static final ConcurrentLinkedQueue<SectionKey> PENDING_REBUILDS = new ConcurrentLinkedQueue<>();
+    private static final Set<SectionKey> PENDING_REBUILD_SET = ConcurrentHashMap.newKeySet();
 
     private static final AtomicLong totalBlocksTested = new AtomicLong();
     private static final AtomicLong totalBlocksSkipped = new AtomicLong();
