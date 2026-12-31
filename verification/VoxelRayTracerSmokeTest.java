@@ -1,5 +1,9 @@
 package dev.mohit.ultracull;
 
+import dev.mohit.ultracull.math.BoundingBoxMath;
+import dev.mohit.ultracull.math.DistanceMath;
+import dev.mohit.ultracull.math.VectorMath;
+
 /** Small standalone regression suite for the allocation-free voxel DDA. */
 public final class VoxelRayTracerSmokeTest {
     private static void check(String name, boolean condition) {
