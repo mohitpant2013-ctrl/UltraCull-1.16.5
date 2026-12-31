@@ -1,17 +1,17 @@
-# UltraCull 0.4.0 — Minecraft 1.16.5 Fabric + Sodium
+# UltraCull 0.4.1 — Minecraft 1.16.5 Fabric + Sodium
 
 UltraCull is an experimental client-side optimization addon for Minecraft 1.16.5.
-It has two separate paths:
+It has two separate rendering paths:
 
-1. **Section occlusion culling** — the earlier Sodium render-list optimization.
-2. **Per-block mesh suppression** — a new opt-in path that checks individual
+1. **Section occlusion culling** — tests whether a complete 16×16×16 Sodium
+   render section is hidden behind opaque terrain.
+2. **Per-block mesh suppression** — an opt-in experiment that checks individual
    vanilla full-cube blocks while Sodium is building a chunk-section mesh. If
    every conservative sight-line sample to a block is blocked by another opaque
-   full cube, UltraCull tells Sodium not to add that block's model geometry to
-   the mesh.
+   full cube, UltraCull tells Sodium not to add that block's model geometry.
 
 It never deletes blocks or changes world state, collision, mining, lighting,
-block entities, or the chunk's actual block data.
+block entities, or chunk block data.
 
 ## Compatibility
 
@@ -34,7 +34,7 @@ The addon has version-specific optional hooks for Sodium's `updateGraph(...)`
 | **H** | Show / hide the live stats HUD |
 | **B** | Enable / disable experimental per-block mesh suppression |
 
-Per-block mesh suppression is **off by default**. Test it in a copied world
+Per-block mesh suppression is **off by default**. Try it in a copied world
 before using it in a main save.
 
 ## Per-block mesh suppression
@@ -68,40 +68,42 @@ omitted from a mesh must be restored by rebuilding that section when the camera
 position or world geometry changes. That can cause temporary popping and extra
 CPU work, especially while moving quickly. The feature is experimental and may
 not improve FPS in every scene; mesh rebuilding itself can cost more than it
-saves. It does not perform arbitrary per-pixel hidden-surface proof, and finite
-sampling can miss narrow openings. Unknown block types and uncertain slice
-bounds fail open. Keep B disabled if you notice missing terrain or stutter.
+saves. Finite sampling can miss narrow openings. Keep B disabled if blocks
+appear to pop or disappear incorrectly.
 
-## Section-culling quality profiles
+## DeftFastMath helper integration
 
-The original section-level engine remains separate and retains its quality
-profiles, bounded cache, conservative sampling, and block-entity safeguards.
-These settings also select the per-block sampling density and ray budget above.
-FPS gains depend on the scene, CPU, GPU, Sodium version, and other mods. No fixed
-FPS increase is guaranteed.
+The uploaded archive was reviewed. The safe scalar distance, AABB, and vector
+helpers have been ported into `dev.mohit.ultracull.math` and used by the section
+occlusion calculations. Its approximate trig lookup table was not substituted
+for Minecraft's camera math, and its empty mixins / hard-coded entity and chunk
+range policies were not merged. See [DEFTFASTMATH-AUDIT.md](DEFTFASTMATH-AUDIT.md).
 
-## Build
+These small helper methods improve code reuse; they are not evidence of an FPS
+increase by themselves.
 
-Use Java 17 and Gradle 8.7 (the output bytecode targets Java 8). On Windows, run
-`build.bat` from this directory. If Gradle is installed, the script uses it; if
-not, it attempts to download Gradle 8.7. The JAR should appear in `build/libs/`.
+## Build and install
 
-To run the standalone DDA regression checks, execute
-`verification\\run-dda-tests.bat` with a JDK installed.
+The GitHub Actions workflow uses Java 17 and Gradle 8.7, runs
+`gradle --no-daemon clean build verifyDda`, and uploads the remapped mod JAR as
+a 14-day artifact. Open the repository's Actions tab, select the latest green
+**Build UltraCull** run, and download its artifact ZIP. The ZIP contains the
+installable mod JAR.
 
-A source archive is not the same as a tested JAR. This authoring run has not
-completed a real Fabric Loom build or launched Minecraft; see `VALIDATION.md`.
+For local Windows builds, run `build.bat`; the output is in `build/libs/`.
 
-## GitHub Actions build
+## Benchmarking
 
-The repository includes `.github/workflows/build.yml`. Push to `main`, open a
-pull request, or manually run **Build UltraCull** from the Actions tab. The
-workflow installs Java 17 and Gradle 8.7, runs `clean build verifyDda`, and
-uploads the resulting non-sources JAR as a 14-day workflow artifact. A green
-workflow means the source compiled and DDA smoke checks passed; it does not
-replace an in-game launch/visual test with Sodium 0.1.0 and 0.2.0.
+No FPS gain is guaranteed. Test the same world, location, camera angle, render
+distance, and graphics settings with UltraCull disabled and enabled. Compare
+average FPS and frame-time consistency, and watch the HUD counters. Keep B off
+unless the block-mesh experiment improves results without visual errors.
 
-## Upstream API references
+A green CI build confirms compilation and the automated math/DDA checks. It
+does not replace in-game launch and visual testing with both supported Sodium
+versions.
+
+## Sodium source references
 
 - Sodium 0.1.0 BlockRenderer:
   https://github.com/CaffeineMC/sodium-fabric/blob/mc1.16.3-0.1.0/src/main/java/me/jellysquid/mods/sodium/client/render/pipeline/BlockRenderer.java
