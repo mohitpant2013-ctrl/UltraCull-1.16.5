@@ -270,6 +270,12 @@ public final class UltraCullBlockMeshCulling {
                                     int[] sampleU, int[] sampleV, int sampleCount,
                                     double[] coords) {
         for (int i = 0; i < sampleCount; i++) {
+            // Hard per-build CPU budget: stop optional occlusion work before it
+            // can steal an unbounded slice of Sodium's mesh-worker time.
+            if (System.nanoTime() - build.startedNanos >= build.maxBuildNanos) {
+                build.budgetFallbacks++;
+                return false;
+            }
             if (build.raysUsed >= build.rayBudget) {
                 build.budgetFallbacks++;
                 return false;
