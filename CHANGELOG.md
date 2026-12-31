@@ -62,3 +62,9 @@ Other changes:
 - Removed the unsupported `@At("THROW")` injection from the Sodium mesh-task mixin; this was the direct cause of the reported startup failure.
 - Enforced the per-build nanosecond budget inside the block-mesh ray loop. When the budget expires, the candidate is left visible (fail-open) and no more rays are cast for that check.
 - Kept the worker state lifecycle bounded: a failed build's stale state is replaced at the next build start.
+
+
+## 0.7.2 — Renderer update-loop allocation reduction
+
+- Removed the per-update `CameraBucket` allocation from Sodium's manager update path.
+- Compare the camera's whole-block bucket using primitive coordinates while preserving the existing rebuild-trigger semantics.
