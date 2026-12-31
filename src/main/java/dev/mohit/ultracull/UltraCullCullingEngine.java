@@ -28,9 +28,9 @@ import java.lang.reflect.Method;
  */
 public final class UltraCullCullingEngine {
     public enum Quality {
-        FAST("Fast", 3, 128, 96.0D, 0.55D, 350_000L),
-        BALANCED("Balanced", 5, 224, 128.0D, 0.70D, 650_000L),
-        PRECISE("Precise", 7, 320, 144.0D, 0.90D, 950_000L);
+        FAST("Fast", 3, 24, 72.0D, 0.75D, 120_000L),
+        BALANCED("Balanced", 3, 48, 88.0D, 0.85D, 200_000L),
+        PRECISE("Precise", 5, 80, 104.0D, 1.00D, 350_000L);
 
         public final String label;
         public final int grid;
@@ -57,8 +57,9 @@ public final class UltraCullCullingEngine {
     private static final double MIN_CULL_DISTANCE_SQUARED = 24.0D * 24.0D;
     private static final int MAX_CACHE_ENTRIES = 8192;
     private static final double CAMERA_POSITION_EPSILON = 0.035D;
-        private static volatile boolean enabled = true;
-    private static volatile Quality quality = Quality.BALANCED;
+        // Opt-in: Sodium already performs frustum/face culling; extra occlusion work must prove useful first.
+    private static volatile boolean enabled = false;
+    private static volatile Quality quality = Quality.FAST;
     private static Camera camera;
     private static Vec3d cameraPos;
     private static double previousX;
