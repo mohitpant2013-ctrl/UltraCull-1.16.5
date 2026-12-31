@@ -1,35 +1,28 @@
-# UltraCull 0.4.1 validation notes
+# UltraCull 0.5.0 validation notes
 
-## Verified in GitHub Actions
+## Previously verified
 
-- GitHub Actions run `52994719617` for commit
-  `2ef2a3de12d49710b97ec2806cd2ed0983839dde` completed successfully for
-  UltraCull 0.4.0.
-- The real Fabric Loom 1.6.12 / Gradle 8.7 pipeline completed
-  `compileJava`, `jar`, `remapJar`, `verifyDda`, and `build`.
-- All 8 voxel-DDA smoke tests passed on that build.
-- The remapped JAR was uploaded as GitHub Actions artifact
-  `UltraCull-1.16.5-2ef2a3de12d49710b97ec2806cd2ed0983839dde`.
-- The initial 0.4.0 build had one compile error in the keybinding import. It was
-  corrected from `net.minecraft.client.options.KeyBinding` to
-  `net.minecraft.client.option.KeyBinding`.
+- UltraCull 0.4.1 GitHub Actions run `52995264978` completed successfully.
+- The 0.4.1 build completed `compileJava`, `jar`, `remapJar`, `verifyDda`, and `build`.
+- All 15 0.4.1 DDA/geometry checks passed and the remapped JAR artifact was uploaded.
 
-## 0.4.1 additions awaiting the next CI run
+## 0.5.0 changes awaiting CI
 
-- Added ported distance, AABB, and vector helper classes adapted from the
-  uploaded DeftFastMath source.
-- The section culling engine now uses the shared distance, interpolation, and
-  ray/AABB helpers.
-- Added additional smoke checks for the helper routines.
-- The next push workflow must pass before 0.4.1 is considered CI-verified.
+- Primitive direct-mapped visibility cache.
+- Position-only cache invalidation (yaw/pitch no longer invalidate).
+- AABB distance broadphase.
+- Per-frame section-culling CPU/ray budgets.
+- Per-build experimental block-mesh CPU/ray budgets.
+- Quarter-block camera buckets, bounded restoration tracking, and a deduplicated rebuild queue capped at 24 scheduling requests per manager update.
+- Runtime fail-open behavior and worker ThreadLocal cleanup.
+- Additional cache regression checks.
 
-## Not completed
+The 0.5.0 source is not considered CI-verified until the new Actions run passes.
 
-- Minecraft has not been launched with either Sodium build.
-- Visual correctness in caves, tunnels, open terrain, moving terrain, modded
-  block packs, and long play sessions has not been tested.
-- No FPS or CPU benchmark has been run. No performance increase is claimed
-  until measured on the target hardware.
+## Not verified
 
-Per-block mesh suppression is experimental and off by default. Test it in a
-copied world and disable it with **B** if blocks pop, disappear, or stutter.
+- Minecraft has not been launched with either Sodium target.
+- Visual correctness in caves, tunnels, moving terrain, modded block packs, or long sessions has not been tested.
+- No FPS or CPU benchmark has been run. No performance uplift is claimed until measured on target hardware.
+
+Per-block mesh suppression is experimental and OFF by default. Disable it with **B** if any blocks pop, disappear, or cause stutter.

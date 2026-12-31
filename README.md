@@ -1,115 +1,88 @@
-# UltraCull 0.4.1 — Minecraft 1.16.5 Fabric + Sodium
+# UltraCull 0.5.0 — Minecraft 1.16.5 Fabric + Sodium
 
 UltraCull is an experimental client-side optimization addon for Minecraft 1.16.5.
-It has two separate rendering paths:
+It offers two separate rendering paths:
 
-1. **Section occlusion culling** — tests whether a complete 16×16×16 Sodium
-   render section is hidden behind opaque terrain.
-2. **Per-block mesh suppression** — an opt-in experiment that checks individual
-   vanilla full-cube blocks while Sodium is building a chunk-section mesh. If
-   every conservative sight-line sample to a block is blocked by another opaque
-   full cube, UltraCull tells Sodium not to add that block's model geometry.
+1. **Section occlusion culling** — tests whether a complete 16×16×16 Sodium render section is hidden behind opaque terrain.
+2. **Per-block mesh suppression** — an optional experiment that omits selected vanilla full-cube block models while Sodium builds a section mesh.
 
-It never deletes blocks or changes world state, collision, mining, lighting,
-block entities, or chunk block data.
+It never deletes blocks or changes world state, collision, mining, lighting, or block data.
 
-## Compatibility
+## Compatibility targets
 
 - Minecraft 1.16.5
 - Fabric Loader 0.14.x or newer
 - Fabric API 0.42.0+1.16
-- Sodium `mc1.16.3-0.1.0` (the old 0.1.0 branch/build line)
+- Sodium `mc1.16.3-0.1.0`
 - Sodium `mc1.16.5-0.2.0`
 
-The addon has version-specific optional hooks for Sodium's `updateGraph(...)`
-(0.1.0) and `update(...)` (0.2.0). Both releases share the
-`BlockRenderer.renderModel(...)` entry point used during block mesh generation.
+These are the intended targets. CI verifies compilation and standalone math/DDA tests; it does not launch Minecraft or prove both Sodium versions visually at runtime.
 
 ## Controls
 
 | Key | Action |
 |---|---|
-| **O** | Enable / disable section culling |
-| **P** | Cycle quality: Fast → Balanced → Precise |
-| **H** | Show / hide the live stats HUD |
-| **B** | Enable / disable experimental per-block mesh suppression |
+| **O** | Toggle section culling |
+| **P** | Cycle Fast / Balanced / Precise |
+| **H** | Toggle HUD |
+| **B** | Toggle experimental per-block mesh suppression |
 
-Per-block mesh suppression is **off by default**. Try it in a copied world
-before using it in a main save.
+**B is OFF by default.** Test it only in a copied world first.
 
-## Per-block mesh suppression
+## The 23 targeted enhancements in 0.5.0
 
-- Runs on Sodium's mesh-build worker thread, at the shared block-model render
-  entry point.
-- Uses a voxel DDA ray traversal between the camera eye and sample points on
-  the target block's camera-facing faces.
-- Fast / Balanced / Precise modes use 5 / 9 / 25 samples per tested face.
-- Each section mesh build has a bounded budget of 1536 / 3072 / 6144 rays
-  respectively. A candidate that exceeds the budget is rendered normally.
-- Ray traversal is limited to 64 voxel steps and fails open on any unknown or
-  out-of-snapshot access.
-- Only vanilla (`minecraft:`) opaque full-cube model blocks are eligible. Blocks
-  with block entities, fluids, partial shapes, transparent states, or modded
-  namespaces remain on Sodium's normal path.
-- The camera position and quality are captured once per mesh build. A generation
-  guard stops stale worker builds from making further culling decisions after a
-  camera/world refresh.
-- Camera position changes are tracked by block coordinate. Looking around in
-  place does not trigger mesh rebuilds because geometric occlusion from a fixed
-  eye position does not depend on yaw or pitch.
-- Previously affected sections are queued for rebuild when the camera moves,
-  the feature is toggled, quality changes, blocks change, or an occluding chunk
-  unloads.
+1. Primitive fixed-size visibility cache (no boxed keys/values).
+2. Direct-mapped cache collisions only evict a hint; they do not affect world state.
+3. Looking around no longer flushes position-based section visibility.
+4. Cache still clears on camera position or world changes.
+5. AABB nearest-distance broadphase avoids raycasts for distant sections.
+6. Hard CPU-time ceiling for section visibility work.
+7. Lower per-frame ray budgets across all three quality levels.
+8. Time-budget skip counter.
+9. Incomplete time-budget checks are not cached as visible.
+10. Cache hit/miss counters.
+11. Cache occupancy/capacity display.
+12. Per-section-build CPU-time ceiling for experimental block mesh checks.
+13. Lower bounded block-mesh ray budgets.
+14. Quarter-block camera buckets for more prompt geometry restoration.
+15. Cap of 4096 tracked sections with omitted models.
+16. Fail-open when there is no room to track restoration.
+17. Deduplicated rebuild queue.
+18. At most 24 restore rebuild requests per manager update.
+19. Pending rebuild queue drains over later frames.
+20. Pending restore/rebuild telemetry.
+21. Block-render mixin fails open on runtime/linkage errors.
+22. Mesh worker ThreadLocal state is cleaned up on thrown builds.
+23. Chunk-load and block-change invalidation plus expanded DDA/cache regression coverage.
 
-### Important limitations
+Section block-entity protection also recognizes collection, map, and array containers.
 
-This is **camera-dependent mesh generation**, not a GPU occlusion query. A block
-omitted from a mesh must be restored by rebuilding that section when the camera
-position or world geometry changes. That can cause temporary popping and extra
-CPU work, especially while moving quickly. The feature is experimental and may
-not improve FPS in every scene; mesh rebuilding itself can cost more than it
-saves. Finite sampling can miss narrow openings. Keep B disabled if blocks
-appear to pop or disappear incorrectly.
+## Performance behavior
 
-## DeftFastMath helper integration
+Section culling now has three bounded work profiles:
 
-The uploaded archive was reviewed. The safe scalar distance, AABB, and vector
-helpers have been ported into `dev.mohit.ultracull.math` and used by the section
-occlusion calculations. Its approximate trig lookup table was not substituted
-for Minecraft's camera math, and its empty mixins / hard-coded entity and chunk
-range policies were not merged. See [DEFTFASTMATH-AUDIT.md](DEFTFASTMATH-AUDIT.md).
+| Quality | Ray budget/frame | CPU ceiling |
+|---|---:|---:|
+| Fast | 128 | 0.35 ms |
+| Balanced | 224 | 0.65 ms |
+| Precise | 320 | 0.95 ms |
 
-These small helper methods improve code reuse; they are not evidence of an FPS
-increase by themselves.
+The time ceiling is a best-effort cap checked between ray tests; it is not a real-time guarantee.
 
-## Build and install
+The per-block path has separate ray/time budgets and remains disabled by default. It can reduce submitted block geometry in dense solid terrain, but it also spends CPU time testing and rebuilding meshes. It can therefore lower FPS or cause popping in some scenes. No fixed FPS uplift is claimed.
 
-The GitHub Actions workflow uses Java 17 and Gradle 8.7, runs
-`gradle --no-daemon clean build verifyDda`, and uploads the remapped mod JAR as
-a 14-day artifact. Open the repository's Actions tab, select the latest green
-**Build UltraCull** run, and download its artifact ZIP. The ZIP contains the
-installable mod JAR.
+## Build / install
 
-For local Windows builds, run `build.bat`; the output is in `build/libs/`.
+Open the repository's **Actions** tab and download the artifact from the latest green **Build UltraCull** run. The workflow builds the remapped JAR and runs the standalone DDA/geometry/cache tests.
 
-## Benchmarking
+For a local Windows build, install Java 17 and run `build.bat`; the JAR appears in `build/libs/`.
 
-No FPS gain is guaranteed. Test the same world, location, camera angle, render
-distance, and graphics settings with UltraCull disabled and enabled. Compare
-average FPS and frame-time consistency, and watch the HUD counters. Keep B off
-unless the block-mesh experiment improves results without visual errors.
+## Benchmark fairly
 
-A green CI build confirms compilation and the automated math/DDA checks. It
-does not replace in-game launch and visual testing with both supported Sodium
-versions.
+Use the same world, camera position, render distance, graphics settings, and other mods. Compare:
+- average FPS after the scene settles,
+- frame-time consistency (not just peak FPS),
+- CPU use during camera movement,
+- visual correctness in caves/tunnels and around glass/leaves.
 
-## Sodium source references
-
-- Sodium 0.1.0 BlockRenderer:
-  https://github.com/CaffeineMC/sodium-fabric/blob/mc1.16.3-0.1.0/src/main/java/me/jellysquid/mods/sodium/client/render/pipeline/BlockRenderer.java
-- Sodium 0.2.0 BlockRenderer:
-  https://github.com/CaffeineMC/sodium-fabric/blob/mc1.16.5-0.2.0/src/main/java/me/jellysquid/mods/sodium/client/render/pipeline/BlockRenderer.java
-- Sodium 0.1.0 ChunkRenderRebuildTask:
-  https://github.com/CaffeineMC/sodium-fabric/blob/mc1.16.3-0.1.0/src/main/java/me/jellysquid/mods/sodium/client/render/chunk/tasks/ChunkRenderRebuildTask.java
-- Sodium 0.2.0 ChunkRenderRebuildTask:
-  https://github.com/CaffeineMC/sodium-fabric/blob/mc1.16.5-0.2.0/src/main/java/me/jellysquid/mods/sodium/client/render/chunk/tasks/ChunkRenderRebuildTask.java
+Start with O enabled and B disabled. Try B only after confirming the section path behaves correctly.

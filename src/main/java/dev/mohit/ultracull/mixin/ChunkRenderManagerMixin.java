@@ -42,7 +42,7 @@ public abstract class ChunkRenderManagerMixin {
     }
 
     @Inject(method = "addChunkToRenderLists", at = @At("HEAD"), cancellable = true,
-            remap = false, require = 1)
+            remap = false, require = 0)
     private void ultracull$skipFullyOccludedSection(@Coerce Object render, CallbackInfo ci) {
         if (UltraCullCullingEngine.shouldCull(render)) {
             ci.cancel();

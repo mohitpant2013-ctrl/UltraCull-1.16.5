@@ -9,12 +9,12 @@ import net.minecraft.util.registry.Registry;
 import net.minecraft.world.BlockRenderView;
 
 import java.lang.reflect.Method;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class UltraCullBlockMeshCulling {
     private static final int MAX_DDA_STEPS = 64;
+    private static final int MAX_TRACKED_CULLED_SECTIONS = 4096;
+    private static final int MAX_REBUILDS_PER_FRAME = 24;
     private static final double[] SAMPLE_COORDS = {0.08D, 0.29D, 0.50D, 0.71D, 0.92D};
     private static final int[] FAST_U = {2, 0, 4, 0, 4};
     private static final int[] FAST_V = {2, 0, 0, 4, 4};
@@ -88,21 +90,25 @@ public final class UltraCullBlockMeshCulling {
     /** Called on Sodium's worker thread at the start of each section mesh build. */
     public static void beginBuild() {
         int rayBudget;
+        long maxBuildNanos;
         UltraCullCullingEngine.Quality quality = UltraCullCullingEngine.getQuality();
         if (quality == UltraCullCullingEngine.Quality.FAST) {
-            rayBudget = 1536;
+            rayBudget = 768;
+            maxBuildNanos = 350_000L;
         } else if (quality == UltraCullCullingEngine.Quality.PRECISE) {
-            rayBudget = 6144;
+            rayBudget = 1536;
+            maxBuildNanos = 850_000L;
         } else {
-            rayBudget = 3072;
+            rayBudget = 1024;
+            maxBuildNanos = 600_000L;
         }
-        // Capture the camera and quality once per mesh build. A player moving while
-        // Sodium's worker is building must not make one mesh use several viewpoints.
+
+        // Capture one camera/quality snapshot per section build.
         BuildState previous = BUILD.get();
         if (previous != null) {
             publishStats(previous);
         }
-        BUILD.set(new BuildState(rayBudget, quality, cameraSnapshot, cameraGeneration));
+        BUILD.set(new BuildState(rayBudget, maxBuildNanos, quality, cameraSnapshot, cameraGeneration));
     }
 
     /** Always called at the end of a mesh build to release its thread-local snapshot. */
@@ -176,16 +182,22 @@ public final class UltraCullBlockMeshCulling {
 
         build.blocksTested++;
         boolean occluded = testCameraFacingFaces(build, camera, x, y, z);
-        if (occluded) {
-            build.blocksSkipped++;
-            if (build.generation == cameraGeneration) {
-                if (!build.sectionRecorded && build.generation == cameraGeneration) {
-                CULLED_SECTIONS.put(new SectionKey(x >> 4, y >> 4, z >> 4), Boolean.TRUE);
+        if (occluded && build.generation == cameraGeneration) {
+            if (!build.sectionRecorded) {
+                SectionKey section = new SectionKey(x >> 4, y >> 4, z >> 4);
+                // Never omit geometry unless there is room to track its restoration.
+                if (!CULLED_SECTIONS.containsKey(section)
+                        && CULLED_SECTIONS.size() >= MAX_TRACKED_CULLED_SECTIONS) {
+                    build.budgetFallbacks++;
+                    return false;
+                }
+                CULLED_SECTIONS.put(section, Boolean.TRUE);
                 build.sectionRecorded = true;
             }
-            }
+            build.blocksSkipped++;
+            return true;
         }
-        return occluded;
+        return false;
     }
 
     private static boolean testCameraFacingFaces(BuildState build, CameraSnapshot camera,
@@ -298,41 +310,60 @@ public final class UltraCullBlockMeshCulling {
         boolean bucketChanged = !bucket.equals(lastBucket);
         boolean mustRefresh = forceRefresh || (enabled && bucketChanged);
         lastBucket = bucket;
-        if (!mustRefresh) return;
-        cameraGeneration++;
-        forceRefresh = false;
 
-        Set<SectionKey> rebuild = new HashSet<>();
-        rebuild.addAll(CULLED_SECTIONS.keySet());
+        if (mustRefresh) {
+            cameraGeneration++;
+            forceRefresh = false;
 
-        int centerX = floorToSection(snapshot.x);
-        int centerY = floorToSection(snapshot.y);
-        int centerZ = floorToSection(snapshot.z);
-        // Nearby 3×3×3 area. Mesh work remains in Sodium's own rebuild queue.
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    int sectionY = centerY + dy;
-                    if (sectionY >= 0 && sectionY <= 15) {
-                        rebuild.add(new SectionKey(centerX + dx, sectionY, centerZ + dz));
+            for (SectionKey section : CULLED_SECTIONS.keySet()) {
+                enqueueRebuild(section);
+            }
+
+            int centerX = floorToSection(snapshot.x);
+            int centerY = floorToSection(snapshot.y);
+            int centerZ = floorToSection(snapshot.z);
+            // Queue only the nearby 3x3x3 section cube; drain it over multiple frames.
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        int sectionY = centerY + dy;
+                        if (sectionY >= 0 && sectionY <= 15) {
+                            enqueueRebuild(new SectionKey(centerX + dx, sectionY, centerZ + dz));
+                        }
                     }
                 }
             }
         }
 
-        if (rebuild.isEmpty()) return;
+        if (PENDING_REBUILDS.isEmpty()) return;
         try {
             Method scheduler = getScheduleRebuild(manager.getClass());
-            for (SectionKey section : rebuild) {
-                scheduler.invoke(manager, section.x, section.y, section.z, Boolean.FALSE);
-                CULLED_SECTIONS.remove(section);
+            int rebuilt = 0;
+            while (rebuilt < MAX_REBUILDS_PER_FRAME) {
+                SectionKey section = PENDING_REBUILDS.poll();
+                if (section == null) break;
+                try {
+                    scheduler.invoke(manager, section.x, section.y, section.z, Boolean.FALSE);
+                    CULLED_SECTIONS.remove(section);
+                    PENDING_REBUILD_SET.remove(section);
+                    rebuilt++;
+                } catch (Throwable schedulingFailure) {
+                    // Retain the pending marker and queue item for a later retry.
+                    PENDING_REBUILDS.offer(section);
+                    enabled = false;
+                    forceRefresh = false;
+                    return;
+                }
             }
         } catch (Throwable incompatibleManager) {
-            // Keep restoration entries queued. Stop creating camera-specific meshes
-            // and retry restoration on the next manager update rather than forgetting
-            // which sections may still contain omitted geometry.
             enabled = false;
             forceRefresh = true;
+        }
+    }
+
+    private static void enqueueRebuild(SectionKey section) {
+        if (section != null && PENDING_REBUILD_SET.add(section)) {
+            PENDING_REBUILDS.offer(section);
         }
     }
 
@@ -350,6 +381,8 @@ public final class UltraCullBlockMeshCulling {
     public static long getRaysCast() { return totalRaysCast.get(); }
     public static long getBudgetFallbacks() { return budgetFallbacks.get(); }
     public static int getPendingRestoreSections() { return CULLED_SECTIONS.size(); }
+    public static int getPendingRebuilds() { return PENDING_REBUILDS.size(); }
+    public static int getTrackedCulledSections() { return CULLED_SECTIONS.size(); }
 
     private static int floorToSection(double coordinate) {
         return ((int) Math.floor(coordinate)) >> 4;
@@ -357,6 +390,8 @@ public final class UltraCullBlockMeshCulling {
 
     private static final class BuildState {
         final int rayBudget;
+        final long maxBuildNanos;
+        final long startedNanos = System.nanoTime();
         final UltraCullCullingEngine.Quality quality;
         final CameraSnapshot camera;
         final long generation;
@@ -372,9 +407,10 @@ public final class UltraCullBlockMeshCulling {
         boolean sectionRecorded;
         int minX, minY, minZ, maxX, maxY, maxZ;
 
-        BuildState(int rayBudget, UltraCullCullingEngine.Quality quality,
+        BuildState(int rayBudget, long maxBuildNanos, UltraCullCullingEngine.Quality quality,
                    CameraSnapshot camera, long generation) {
             this.rayBudget = rayBudget;
+            this.maxBuildNanos = maxBuildNanos;
             this.quality = quality;
             this.camera = camera;
             this.generation = generation;
@@ -482,9 +518,10 @@ public final class UltraCullBlockMeshCulling {
         CameraBucket(CameraSnapshot camera) {
             // Occlusion is determined by eye position, not view rotation. Refresh
             // on each crossed block coordinate without rebuilding on every mouse turn.
-            this.x = (int) Math.floor(camera.x);
-            this.y = (int) Math.floor(camera.y);
-            this.z = (int) Math.floor(camera.z);
+            // Quarter-block buckets reduce stale camera-specific meshes during sub-block movement.
+            this.x = (int) Math.floor(camera.x * 4.0D);
+            this.y = (int) Math.floor(camera.y * 4.0D);
+            this.z = (int) Math.floor(camera.z * 4.0D);
         }
 
         @Override public boolean equals(Object obj) {

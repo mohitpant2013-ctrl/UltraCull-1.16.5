@@ -21,8 +21,12 @@ public abstract class BlockRendererMixin {
                                                     BlockPos pos, @Coerce Object model,
                                                     @Coerce Object buffers, boolean cull,
                                                     long seed, CallbackInfoReturnable<Boolean> cir) {
-        if (UltraCullBlockMeshCulling.shouldSkipBlock(world, state, pos)) {
-            cir.setReturnValue(Boolean.FALSE);
+        try {
+            if (UltraCullBlockMeshCulling.shouldSkipBlock(world, state, pos)) {
+                cir.setReturnValue(Boolean.FALSE);
+            }
+        } catch (RuntimeException | LinkageError compatibilityFailure) {
+            // Fail open: an optimization must never crash Sodium's mesh worker.
         }
     }
 }

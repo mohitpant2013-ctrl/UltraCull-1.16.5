@@ -1,59 +1,39 @@
 # Changelog
 
+## 0.5.0 — 23 targeted enhancements
+
+1. Replaced boxed `Long`/`Boolean` visibility entries with a fixed-size primitive cache.
+2. Added collision-safe direct-mapped cache semantics (a collision only drops a hint).
+3. Stopped invalidating section visibility just because the player looks around.
+4. Kept position/world changes as the cache invalidation triggers.
+5. Added nearest-point-to-AABB distance filtering before raycasts.
+6. Added a hard per-frame CPU-time ceiling for section occlusion tests.
+7. Reduced section ray budgets to Fast 128, Balanced 224, and Precise 320 rays per frame.
+8. Added time-budget abort counters to the HUD.
+9. Avoided caching an incomplete result when the time budget expires.
+10. Added cache hit/miss counters.
+11. Added cache capacity/occupancy telemetry.
+12. Added a separate CPU-time ceiling for experimental per-block mesh tests.
+13. Reduced per-build block-mesh ray budgets to 768 / 1024 / 1536 by quality.
+14. Changed block-mesh camera buckets to quarter-block resolution to refresh more promptly during movement.
+15. Added a hard cap of 4096 sections whose meshes may have omitted block models.
+16. Fail open rather than omit geometry when the restoration-tracking cap is full.
+17. Replaced bulk restoration scheduling with a deduplicated pending queue.
+18. Limited restoration scheduling to 24 section rebuild requests per manager update.
+19. Kept queued restoration work alive across frames instead of flooding one frame.
+20. Added pending rebuild queue telemetry.
+21. Made the block-renderer mixin fail open on compatibility/runtime errors.
+22. Added ThreadLocal cleanup if Sodium's mesh build exits by throwing.
+23. Invalidated camera-dependent mesh visibility on chunk load as well as block/chunk changes, and expanded the DDA/cache regression checks.
+
+Other changes:
+- Section block-entity protection now recognizes collections, maps, and arrays.
+- Sodium's section-list injection uses optional matching so a missing hook does not crash startup.
+- Per-block mesh suppression remains **OFF by default** because it is camera-dependent and experimental.
+
 ## 0.4.1
 
-- Fixed the Yarn 1.16.5 keybinding package import (`client.option.KeyBinding`).
-- Ported the reviewed, safe distance, AABB, and vector helper routines from the
-  uploaded DeftFastMath source into UltraCull's math package.
-- Reused the helper methods in section ray/AABB and sample-coordinate code.
-- Added regression checks for distance, AABB, ray-entry, lerp, and vector
-  normalization helpers.
-- Added `DEFTFASTMATH-AUDIT.md` documenting which uploaded components were and
-  were not suitable for integration.
-- Preserved the uploaded DeftFastMath MIT license notice.
-
-## 0.4.0
-
-- Added opt-in per-block mesh suppression at Sodium's shared
-  `BlockRenderer.renderModel(...)` entry point, targeting Sodium 0.1.0 and 0.2.0.
-- Added allocation-free voxel DDA traversal with conservative multi-sample tests.
-- Restricted target blocks to vanilla opaque full cubes without block entities or
-  fluids; modded and uncertain blocks fail open.
-- Added per-section-build ray budgets and per-build camera/quality snapshots.
-- Added camera-generation checks so old worker builds stop making new culling
-  decisions after a refresh.
-- Rebuilds affected sections when the camera crosses a block coordinate, when
-  toggled, when quality changes, after block changes, and when an occluder chunk
-  unloads. Rotation alone does not invalidate the mesh.
-- Changed hot-path counters to accumulate locally and publish once per mesh build.
-- Added a cached camera-voxel safety check, bounded world-slice checks, and
-  transactional restoration tracking for previously culled sections.
-- Added standalone DDA smoke tests for blocked/clear rays, target-cell handling,
-  corner crossings, out-of-snapshot access, zero-length rays, and step limits.
-- Kept per-block mesh suppression disabled by default; press B to enable it.
-
-## 0.3.0
-
-- Added Fast, Balanced, and Precise quality profiles with separate sampling grids,
-  ray budgets, culling ranges, and safety margins.
-- Added an optional live HUD (H) showing section and block-mesh counters.
-- Added a quality-cycle key (P); changing quality clears view-dependent results.
-- Removed the four-phase section gate and added edge/corner sampling.
-- Replaced clear-all cache overflow behavior with bounded LRU eviction.
-- Preserved both local and global block entities, animated sprites, and Sodium
-  0.1.0 / 0.2.0 section-culling hook paths.
-
-## 0.2.0
-
-- Added Sodium 0.1.0 support through its `updateGraph(...)` frame hook.
-- Kept Sodium 0.2.0 support through its `update(...)` frame hook.
-- Increased section occlusion sampling and expanded tested section bounds.
-
-## 0.1.0
-
-- Initial experimental Sodium 0.2.0 section-level occlusion prototype.
-
-## GitHub CI
-
-- GitHub Actions installs Java 17 and Gradle 8.7.
-- CI runs `clean build verifyDda` and uploads the remapped JAR as an artifact.
+- Fixed the Yarn 1.16.5 keybinding package import.
+- Ported the reviewed DeftFastMath distance, AABB, and vector helpers.
+- Added geometry helper regression checks and documented the archive audit.
+- Retained the upstream MIT notice.

@@ -14,9 +14,6 @@ import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 
 import java.lang.reflect.Method;
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 /**
  * Client-side, section-level occlusion culling for Sodium 0.1.0 and 0.2.0.
  *
@@ -31,22 +28,24 @@ import java.util.Map;
  */
 public final class UltraCullCullingEngine {
     public enum Quality {
-        FAST("Fast", 3, 320, 96.0D, 0.55D),
-        BALANCED("Balanced", 5, 400, 128.0D, 0.70D),
-        PRECISE("Precise", 7, 560, 144.0D, 0.90D);
+        FAST("Fast", 3, 128, 96.0D, 0.55D, 350_000L),
+        BALANCED("Balanced", 5, 224, 128.0D, 0.70D, 650_000L),
+        PRECISE("Precise", 7, 320, 144.0D, 0.90D, 950_000L);
 
         public final String label;
         public final int grid;
         public final int rayBudget;
         public final double maxDistance;
         public final double margin;
+        public final long maxNanos;
 
-        Quality(String label, int grid, int rayBudget, double maxDistance, double margin) {
+        Quality(String label, int grid, int rayBudget, double maxDistance, double margin, long maxNanos) {
             this.label = label;
             this.grid = grid;
             this.rayBudget = rayBudget;
             this.maxDistance = maxDistance;
             this.margin = margin;
+            this.maxNanos = maxNanos;
         }
 
         public Quality next() {
@@ -58,18 +57,14 @@ public final class UltraCullCullingEngine {
     private static final double MIN_CULL_DISTANCE_SQUARED = 24.0D * 24.0D;
     private static final int MAX_CACHE_ENTRIES = 8192;
     private static final double CAMERA_POSITION_EPSILON = 0.035D;
-    private static final float CAMERA_ANGLE_EPSILON = 0.10F;
-
-    private static volatile boolean enabled = true;
+        private static volatile boolean enabled = true;
     private static volatile Quality quality = Quality.BALANCED;
     private static Camera camera;
     private static Vec3d cameraPos;
     private static double previousX;
     private static double previousY;
     private static double previousZ;
-    private static float previousYaw;
-    private static float previousPitch;
-    private static World previousWorld;
+        private static World previousWorld;
     private static boolean cameraMovedThisFrame;
 
     private static int raycastsThisFrame;
@@ -77,15 +72,14 @@ public final class UltraCullCullingEngine {
     private static int sectionsTestedThisFrame;
     private static int sectionsCulledThisFrame;
     private static int sectionsSkippedByBudgetThisFrame;
-
-    // LRU cache: old entries roll out gradually instead of clearing the whole cache.
-    private static final Map<Long, Boolean> visibilityCache = new LinkedHashMap<Long, Boolean>(
-            MAX_CACHE_ENTRIES, 0.75F, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) {
-            return size() > MAX_CACHE_ENTRIES;
-        }
-    };
+    private static int sectionsSkippedByTimeBudgetThisFrame;
+    private static int cacheHitsThisFrame;
+    private static int cacheMissesThisFrame;
+    private static long cullingStartNanos;
+    private static boolean currentTestBudgetAborted;
+    // Primitive direct-mapped cache avoids boxing and linked-node allocation in the render path.
+    private static final PrimitiveVisibilityCache visibilityCache =
+            new PrimitiveVisibilityCache(MAX_CACHE_ENTRIES);
 
     private static Method getChunkX;
     private static Method getChunkY;
@@ -137,13 +131,14 @@ public final class UltraCullCullingEngine {
         return sectionsCulledThisFrame;
     }
 
-    public static int getSectionsSkippedByBudgetThisFrame() {
-        return sectionsSkippedByBudgetThisFrame;
-    }
+    public static int getSectionsSkippedByBudgetThisFrame() { return sectionsSkippedByBudgetThisFrame; }
+    public static int getSectionsSkippedByTimeBudgetThisFrame() { return sectionsSkippedByTimeBudgetThisFrame; }
+    public static int getCacheHitsThisFrame() { return cacheHitsThisFrame; }
+    public static int getCacheMissesThisFrame() { return cacheMissesThisFrame; }
+    public static double getFrameBudgetMillis() { return quality.maxNanos / 1_000_000.0D; }
 
-    public static int getCacheSize() {
-        return visibilityCache.size();
-    }
+    public static int getCacheSize() { return visibilityCache.size(); }
+    public static int getCacheCapacity() { return visibilityCache.capacity(); }
 
     public static boolean didCameraMoveThisFrame() {
         return cameraMovedThisFrame;
@@ -152,12 +147,15 @@ public final class UltraCullCullingEngine {
     public static void beginFrame(Camera activeCamera) {
         camera = activeCamera;
         cameraPos = activeCamera == null ? null : activeCamera.getPos();
+        cullingStartNanos = 0L;
         raycastsThisFrame = 0;
         sectionsConsideredThisFrame = 0;
         sectionsTestedThisFrame = 0;
         sectionsCulledThisFrame = 0;
         sectionsSkippedByBudgetThisFrame = 0;
-
+        sectionsSkippedByTimeBudgetThisFrame = 0;
+        cacheHitsThisFrame = 0;
+        cacheMissesThisFrame = 0;
         MinecraftClient client = MinecraftClient.getInstance();
         World world = client.world;
         if (world == null || cameraPos == null) {
@@ -167,11 +165,11 @@ public final class UltraCullCullingEngine {
             return;
         }
 
+        // Occlusion from a fixed camera position is independent of camera yaw/pitch.
+        // Do not throw away the cache just because the player looks around.
         boolean cameraMoved = Math.abs(cameraPos.x - previousX) > CAMERA_POSITION_EPSILON
                 || Math.abs(cameraPos.y - previousY) > CAMERA_POSITION_EPSILON
-                || Math.abs(cameraPos.z - previousZ) > CAMERA_POSITION_EPSILON
-                || angleDifference(activeCamera.getYaw(), previousYaw) > CAMERA_ANGLE_EPSILON
-                || angleDifference(activeCamera.getPitch(), previousPitch) > CAMERA_ANGLE_EPSILON;
+                || Math.abs(cameraPos.z - previousZ) > CAMERA_POSITION_EPSILON;
 
         cameraMovedThisFrame = world != previousWorld || cameraMoved;
         if (cameraMovedThisFrame) {
@@ -183,16 +181,7 @@ public final class UltraCullCullingEngine {
         previousX = cameraPos.x;
         previousY = cameraPos.y;
         previousZ = cameraPos.z;
-        previousYaw = activeCamera.getYaw();
-        previousPitch = activeCamera.getPitch();
-    }
-
-    private static float angleDifference(float a, float b) {
-        float difference = (a - b) % 360.0F;
-        if (difference > 180.0F) difference -= 360.0F;
-        if (difference < -180.0F) difference += 360.0F;
-        return Math.abs(difference);
-    }
+            }
 
     public static boolean shouldCull(Object sodiumRenderSection) {
         if (!enabled || camera == null || cameraPos == null || sodiumRenderSection == null) {
@@ -257,18 +246,33 @@ public final class UltraCullCullingEngine {
         double dy = minY + 8.0D - cameraPos.y;
         double dz = minZ + 8.0D - cameraPos.z;
         double distanceSquared = DistanceMath.euclideanSq(dx, dy, dz);
-        if (distanceSquared < MIN_CULL_DISTANCE_SQUARED
-                || distanceSquared > quality.maxDistance * quality.maxDistance) {
+        if (distanceSquared < MIN_CULL_DISTANCE_SQUARED) {
+            return false;
+        }
+        double nearestDistanceSquared = BoundingBoxMath.pointDistanceSquared(
+                cameraPos.x, cameraPos.y, cameraPos.z,
+                minX, minY, minZ, maxX, maxY, maxZ);
+        if (nearestDistanceSquared > quality.maxDistance * quality.maxDistance) {
             return false;
         }
 
         long key = packSectionPos(chunkX, chunkY, chunkZ);
-        Boolean cached = visibilityCache.get(key);
-        if (cached != null) {
-            if (cached.booleanValue()) {
+        byte cached = visibilityCache.get(key);
+        if (cached != 0) {
+            cacheHitsThisFrame++;
+            if (cached == 1) {
                 sectionsCulledThisFrame++;
                 return true;
             }
+            return false;
+        }
+        cacheMissesThisFrame++;
+
+        long now = System.nanoTime();
+        if (cullingStartNanos == 0L) {
+            cullingStartNanos = now;
+        } else if (now - cullingStartNanos >= quality.maxNanos) {
+            sectionsSkippedByTimeBudgetThisFrame++;
             return false;
         }
 
@@ -283,9 +287,13 @@ public final class UltraCullCullingEngine {
         }
 
         sectionsTestedThisFrame++;
+        currentTestBudgetAborted = false;
         boolean occluded = isEntireSectionOccluded(world, client, minX, minY, minZ,
                 maxX, maxY, maxZ, quality.grid, quality.margin);
-        visibilityCache.put(key, Boolean.valueOf(occluded));
+        // A time-budget abort is not a visibility result; do not cache it.
+        if (!currentTestBudgetAborted) {
+            visibilityCache.put(key, (byte) (occluded ? 1 : 2));
+        }
         if (occluded) {
             sectionsCulledThisFrame++;
         }
@@ -316,8 +324,14 @@ public final class UltraCullCullingEngine {
     }
 
     private static boolean isNonEmptyCollection(Object value) {
-        return value instanceof java.util.Collection
-                && !((java.util.Collection<?>) value).isEmpty();
+        if (value instanceof java.util.Collection) {
+            return !((java.util.Collection<?>) value).isEmpty();
+        }
+        if (value instanceof java.util.Map) {
+            return !((java.util.Map<?, ?>) value).isEmpty();
+        }
+        return value != null && value.getClass().isArray()
+                && java.lang.reflect.Array.getLength(value) > 0;
     }
 
     private static boolean isEntireSectionOccluded(World world, MinecraftClient client,
@@ -401,6 +415,11 @@ public final class UltraCullCullingEngine {
                                                    Vec3d start, Vec3d end,
                                                    double minX, double minY, double minZ,
                                                    double maxX, double maxY, double maxZ) {
+        if (cullingStartNanos == 0L || System.nanoTime() - cullingStartNanos >= quality.maxNanos) {
+            currentTestBudgetAborted = true;
+            sectionsSkippedByTimeBudgetThisFrame++;
+            return false;
+        }
         double entryT = BoundingBoxMath.rayBoxEntryFraction(start.x, start.y, start.z,
                 end.x, end.y, end.z, minX, minY, minZ, maxX, maxY, maxZ);
         if (Double.isInfinite(entryT) || entryT <= 0.0D) {

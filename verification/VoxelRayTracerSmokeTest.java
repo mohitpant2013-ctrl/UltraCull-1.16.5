@@ -71,5 +71,30 @@ public final class VoxelRayTracerSmokeTest {
         check("vector normalize helper returns unit vector",
                 Math.abs(VectorMath.lengthSquared(normalized[0], normalized[1], normalized[2])
                         - 1.0D) < 1.0E-9D);
+
+        PrimitiveVisibilityCache cache = new PrimitiveVisibilityCache(8);
+        check("primitive visibility cache starts empty", cache.size() == 0 && cache.capacity() == 8);
+        cache.put(1001L, (byte) 1);
+        cache.put(1002L, (byte) 2);
+        check("primitive cache stores occluded and visible states",
+                cache.get(1001L) == 1 && cache.get(1002L) == 2);
+        check("primitive cache misses unknown keys", cache.get(9999L) == 0);
+        check("primitive cache tracks occupied slots", cache.size() == 2);
+        cache.clear();
+        check("primitive cache clears without stale entries",
+                cache.size() == 0 && cache.get(1001L) == 0);
+        PrimitiveVisibilityCache collisionCache = new PrimitiveVisibilityCache(2);
+        long firstKey = 11L;
+        collisionCache.put(firstKey, (byte) 1);
+        long replacementKey = 12L;
+        while (collisionCache.get(firstKey) != 0 && replacementKey < 100000L) {
+            collisionCache.put(replacementKey, (byte) 2);
+            replacementKey++;
+        }
+        long lastInsertedKey = replacementKey - 1L;
+        check("direct-mapped cache collision evicts only a hint",
+                collisionCache.get(firstKey) == 0
+                        && collisionCache.get(lastInsertedKey) == 2
+                        && collisionCache.size() <= collisionCache.capacity());
     }
 }

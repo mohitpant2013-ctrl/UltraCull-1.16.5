@@ -33,8 +33,10 @@ public final class UltraCullClient implements ClientModInitializer {
                 "key.ultracull.block_mesh", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B,
                 "category.ultracull"));
 
-        ClientChunkEvents.CHUNK_LOAD.register((world, chunk) ->
-                UltraCullCullingEngine.invalidateVisibilityCache());
+        ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> {
+            UltraCullCullingEngine.invalidateVisibilityCache();
+            UltraCullBlockMeshCulling.invalidateVisibility();
+        });
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
             UltraCullCullingEngine.invalidateVisibilityCache();
             // An unloaded occluder may have been hiding blocks in another section.
@@ -80,14 +82,21 @@ public final class UltraCullClient implements ClientModInitializer {
             y = drawLine(client, matrices, "Section rays: "
                     + UltraCullCullingEngine.getRaycastsThisFrame() + " / "
                     + UltraCullCullingEngine.getQuality().rayBudget
-                    + " | cache: " + UltraCullCullingEngine.getCacheSize(), y);
+                    + " | cache: " + UltraCullCullingEngine.getCacheSize()
+                    + "/" + UltraCullCullingEngine.getCacheCapacity(), y);
+            y = drawLine(client, matrices, "Cache hits/misses: "
+                    + UltraCullCullingEngine.getCacheHitsThisFrame() + "/"
+                    + UltraCullCullingEngine.getCacheMissesThisFrame()
+                    + " | time skips: " + UltraCullCullingEngine.getSectionsSkippedByTimeBudgetThisFrame()
+                    + " | CPU cap: " + UltraCullCullingEngine.getFrameBudgetMillis() + " ms", y);
             y = drawLine(client, matrices, "Block mesh: "
                     + (UltraCullBlockMeshCulling.isEnabled() ? "ON" : "OFF")
                     + " | skipped: " + UltraCullBlockMeshCulling.getBlocksSkipped()
                     + " / tested: " + UltraCullBlockMeshCulling.getBlocksTested(), y);
             y = drawLine(client, matrices, "Block rays: " + UltraCullBlockMeshCulling.getRaysCast()
                     + " | pending restore sections: "
-                    + UltraCullBlockMeshCulling.getPendingRestoreSections(), y);
+                    + UltraCullBlockMeshCulling.getPendingRestoreSections()
+                    + " | rebuild queue: " + UltraCullBlockMeshCulling.getPendingRebuilds(), y);
             y = drawLine(client, matrices, "Budget fallbacks: "
                     + UltraCullBlockMeshCulling.getBudgetFallbacks()
                     + " | B: per-block toggle  O: section toggle  P: quality  H: HUD", y);
