@@ -46,5 +46,26 @@ public final class VoxelRayTracerSmokeTest {
                 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0, 0, 64, view));
         check("step limit fails open", !VoxelRayTracer.isBlocked(
                 0.5, 0.5, 0.5, 7.5, 0.5, 0.5, 7, 0, 0, 2, view));
+
+        check("distance helper uses squared Euclidean distance",
+                DistanceMath.euclideanSq(3.0D, 4.0D, 0.0D) == 25.0D);
+        check("distance range helper compares squared values",
+                DistanceMath.isWithinSq(25.0D, 25.0D)
+                        && !DistanceMath.isWithinSq(25.1D, 25.0D));
+        check("AABB intersection detects overlapping boxes",
+                BoundingBoxMath.intersects(0, 0, 0, 2, 2, 2, 1, 1, 1, 3, 3, 3));
+        check("AABB intersection rejects touching-only boxes",
+                !BoundingBoxMath.intersects(0, 0, 0, 1, 1, 1, 1, 0, 0, 2, 1, 1));
+        check("ray AABB helper returns entry fraction",
+                Math.abs(BoundingBoxMath.rayBoxEntryFraction(
+                        -1, 0.5D, 0.5D, 2, 0.5D, 0.5D,
+                        0, 0, 0, 1, 1, 1) - (1.0D / 3.0D)) < 1.0E-9D);
+        check("vector lerp helper interpolates",
+                VectorMath.lerp(10.0D, 20.0D, 0.25D) == 12.5D);
+        final double[] normalized = new double[3];
+        VectorMath.normalize(normalized, 0.0D, 3.0D, 4.0D);
+        check("vector normalize helper returns unit vector",
+                Math.abs(VectorMath.lengthSquared(normalized[0], normalized[1], normalized[2])
+                        - 1.0D) < 1.0E-9D);
     }
 }
