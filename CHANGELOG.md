@@ -55,3 +55,10 @@ Other changes:
 - Use whole-block camera buckets instead of quarter-block buckets.
 - Limit scheduled rebuilds to four sections per frame.
 - Avoid enqueueing the nearby 3×3×3 region when disabling block-mesh culling.
+
+
+## 0.7.1 — Runtime crash fix and bounded mesh work
+
+- Removed the unsupported `@At("THROW")` injection from the Sodium mesh-task mixin; this was the direct cause of the reported startup failure.
+- Enforced the per-build nanosecond budget inside the block-mesh ray loop. When the budget expires, the candidate is left visible (fail-open) and no more rays are cast for that check.
+- Kept the worker state lifecycle bounded: a failed build's stale state is replaced at the next build start.
