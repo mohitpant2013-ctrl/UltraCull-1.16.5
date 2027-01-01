@@ -120,6 +120,7 @@ public final class VoxelRayTracerSmokeTest {
         verifyProgressiveUploadBatches();
         verifyWorkerCountPolicy();
         verifyVerticalWindowMath();
+        verifyHorizontalRenderWindowMath();
     }
 
     private static void verifyProgressiveUploadBatches() {
@@ -167,6 +168,38 @@ public final class VoxelRayTracerSmokeTest {
                 WorkerCountMath.calculate(8, "invalid") == 7);
         check("zero processor reports are safely clamped",
                 WorkerCountMath.calculate(0, "all") == 1);
+        check("auto preserves Sodium's lower default",
+                WorkerCountMath.applyToSodiumDefault(3, 8, "auto") == 3);
+        check("auto clamps Sodium's default to leave one processor free",
+                WorkerCountMath.applyToSodiumDefault(8, 8, "auto") == 7);
+        check("all overrides Sodium's lower optimal count",
+                WorkerCountMath.applyToSodiumDefault(3, 8, "all") == 8);
+        check("fixed worker count overrides Sodium's lower optimal count",
+                WorkerCountMath.applyToSodiumDefault(2, 8, "5") == 5);
+        check("invalid worker mode safely falls back to automatic ceiling",
+                WorkerCountMath.applyToSodiumDefault(8, 8, "invalid") == 7);
+    }
+
+    private static void verifyHorizontalRenderWindowMath() {
+        check("horizontal radius keeps the camera chunk visible",
+                !HorizontalRenderWindowMath.outsideSquare(0, 0, 0, 0, 8));
+        check("horizontal radius keeps the positive edge visible",
+                !HorizontalRenderWindowMath.outsideSquare(8, 0, 0, 0, 8));
+        check("horizontal radius keeps the negative edge visible",
+                !HorizontalRenderWindowMath.outsideSquare(-8, 0, 0, 0, 8));
+        check("horizontal radius rejects a chunk beyond the positive edge",
+                HorizontalRenderWindowMath.outsideSquare(9, 0, 0, 0, 8));
+        check("horizontal radius rejects a chunk beyond the negative edge",
+                HorizontalRenderWindowMath.outsideSquare(-9, 0, 0, 0, 8));
+        check("horizontal square radius keeps its corner chunks",
+                !HorizontalRenderWindowMath.outsideSquare(8, -8, 0, 0, 8));
+        check("horizontal radius handles negative camera coordinates",
+                !HorizontalRenderWindowMath.outsideSquare(-11, 4, -3, 4, 8));
+        check("horizontal radius rejects beyond negative camera coordinates",
+                HorizontalRenderWindowMath.outsideSquare(-12, 4, -3, 4, 8));
+        check("horizontal radius clamps invalid settings",
+                HorizontalRenderWindowMath.clampRadius(1) == 2
+                        && HorizontalRenderWindowMath.clampRadius(99) == 32);
     }
 
     private static void verifyVerticalWindowMath() {

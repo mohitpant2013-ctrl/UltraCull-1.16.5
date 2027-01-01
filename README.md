@@ -1,6 +1,18 @@
-# UltraCull 0.7.9 — Minecraft 1.16.5 Fabric + Sodium
+# UltraCull 0.8.0 — Minecraft 1.16.5 Fabric + Sodium
 
 UltraCull is an experimental client-side rendering addon for Minecraft 1.16.5.
+
+## Aggressive horizontal chunk cap
+
+The default performance profile caps Sodium's rendered/rebuilt chunk sections to a square radius of 8 chunks around the camera.
+
+- Press **G** to toggle the cap at runtime.
+- Configure with `horizontal_rendering=true` and `horizontal_render_radius=8` in `.minecraft/config/ultracull.properties`.
+- A radius of 8 keeps chunk coordinates within ±8 chunks on both X and Z.
+- At vanilla render distance 16, the theoretical grid falls from 33×33 (1,089 columns) to 17×17 (289 columns), before frustum/occlusion culling. This is a potential workload reduction, not a promised FPS percentage.
+- It skips Sodium's section submission and rebuild scheduling outside the cap. It does **not** unload client/server chunk data or reduce network loading.
+- Distant terrain will not render beyond the cap. Set `horizontal_rendering=false` or press **G** to restore full configured view distance.
+- If Minecraft render distance is already 8 chunks or lower, this cap will not remove additional horizontal columns.
 
 ## Idle render-path cleanup
 
@@ -59,9 +71,10 @@ The config file also contains:
 
     chunk_workers=auto
 
-- auto: reserve one logical processor for Minecraft's client/render thread.
-- all: use Sodium's full available-processor worker count.
-- A positive integer such as 2 or 3: use that many Sodium chunk workers, clamped to available processors.
+- auto: preserve Sodium's own optimal worker count, capped at available processors minus one.
+- all: override Sodium's optimal count and use every logical processor.
+- A positive integer such as 2 or 3: override Sodium's optimal count with that many workers, clamped to available processors.
+- Use `all` carefully on low-core CPUs: chunk workers compete with the render thread, so more workers can lower gameplay FPS even if chunks rebuild faster.
 
 Restart Minecraft after editing. This tunes Sodium's existing worker pool; it does not create a second executor. Mesh generation remains on Sodium's workers, and OpenGL uploads remain on the render thread.
 

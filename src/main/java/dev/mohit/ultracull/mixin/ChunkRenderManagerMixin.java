@@ -2,6 +2,7 @@ package dev.mohit.ultracull.mixin;
 
 import dev.mohit.ultracull.UltraCullBlockMeshCulling;
 import dev.mohit.ultracull.UltraCullCullingEngine;
+import dev.mohit.ultracull.HorizontalRenderLimiter;
 import dev.mohit.ultracull.VerticalSectionRenderer;
 import net.minecraft.client.render.Camera;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +23,7 @@ public abstract class ChunkRenderManagerMixin {
         UltraCullCullingEngine.beginFrame(camera);
         UltraCullBlockMeshCulling.beginFrame(camera);
         VerticalSectionRenderer.beginFrame(camera);
+        HorizontalRenderLimiter.beginFrame(camera);
     }
 
     @Inject(method = "update", at = @At("HEAD"), remap = false, require = 0)
@@ -30,6 +32,7 @@ public abstract class ChunkRenderManagerMixin {
         UltraCullCullingEngine.beginFrame(camera);
         UltraCullBlockMeshCulling.beginFrame(camera);
         VerticalSectionRenderer.beginFrame(camera);
+        HorizontalRenderLimiter.beginFrame(camera);
     }
 
     /**
@@ -39,7 +42,8 @@ public abstract class ChunkRenderManagerMixin {
     @Inject(method = "addChunk", at = @At("HEAD"), cancellable = true,
             remap = false, require = 0)
     private void ultracull$skipOutsideVerticalWindow(@Coerce Object render, CallbackInfo ci) {
-        if (VerticalSectionRenderer.shouldSkip(render)) {
+        if (HorizontalRenderLimiter.shouldSkip(render)
+                || VerticalSectionRenderer.shouldSkip(render)) {
             ci.cancel();
         }
     }
@@ -60,7 +64,9 @@ public abstract class ChunkRenderManagerMixin {
             remap = false, require = 0)
     private void ultracull$skipFullyOccludedSection(@Coerce Object render, CallbackInfo ci) {
         // Compatibility fallback if this Sodium version lacks the addChunk hook.
-        if (VerticalSectionRenderer.shouldSkip(render) || UltraCullCullingEngine.shouldCull(render)) {
+        if (HorizontalRenderLimiter.shouldSkip(render)
+                || VerticalSectionRenderer.shouldSkip(render)
+                || UltraCullCullingEngine.shouldCull(render)) {
             ci.cancel();
         }
     }

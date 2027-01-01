@@ -18,6 +18,7 @@ public final class UltraCullClient implements ClientModInitializer {
     private static KeyBinding blockMeshKey;
     private static KeyBinding progressiveUploadsKey;
     private static KeyBinding verticalWindowKey;
+    private static KeyBinding horizontalRenderKey;
     private static boolean hudVisible;
 
     @Override
@@ -42,6 +43,9 @@ public final class UltraCullClient implements ClientModInitializer {
                 "category.ultracull"));
         verticalWindowKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.ultracull.vertical_window", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V,
+                "category.ultracull"));
+        horizontalRenderKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.ultracull.horizontal_render", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G,
                 "category.ultracull"));
 
         ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> {
@@ -87,6 +91,12 @@ public final class UltraCullClient implements ClientModInitializer {
                         + (active ? "ON (" + VerticalSectionRenderer.getWindowSections()
                         + "/16 sections)" : "OFF (full vertical rendering)"));
             }
+            while (horizontalRenderKey.wasPressed()) {
+                boolean active = HorizontalRenderLimiter.toggleEnabled();
+                sendMessage(client, "Horizontal chunk cap: "
+                        + (active ? "ON (" + HorizontalRenderLimiter.getRadiusChunks()
+                        + " chunks)" : "OFF (full configured view distance)"));
+            }
         });
 
         HudRenderCallback.EVENT.register((matrices, tickDelta) -> {
@@ -123,9 +133,14 @@ public final class UltraCullClient implements ClientModInitializer {
                     + " | rebuild queue: " + UltraCullBlockMeshCulling.getPendingRebuilds(), y);
             y = drawLine(client, matrices, "Sodium workers: "
                     + (ChunkWorkerPolicy.isSodiumHookApplied()
-                    ? ChunkWorkerPolicy.getWorkerLimit() + "/" + ChunkWorkerPolicy.getAvailableProcessors()
+                    ? ChunkWorkerPolicy.getAppliedWorkerCount() + "/" + ChunkWorkerPolicy.getAvailableProcessors()
                     : "hook unavailable")
                     + " | mode: " + ChunkWorkerPolicy.getMode(), y);
+            y = drawLine(client, matrices, "Horizontal cap: "
+                    + (HorizontalRenderLimiter.isEnabled()
+                    ? "ON (" + HorizontalRenderLimiter.getRadiusChunks() + " chunks)"
+                    : "OFF/full") + " | skipped: "
+                    + HorizontalRenderLimiter.getSkippedThisFrame() + " | G: toggle", y);
             y = drawLine(client, matrices, "Vertical render: "
                     + (VerticalSectionRenderer.isEnabled()
                     ? "ON [" + VerticalSectionRenderer.getMinSection() + "-"

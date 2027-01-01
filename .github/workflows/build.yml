@@ -52,9 +52,10 @@ jobs:
               json.loads(Path(path).read_text(encoding="utf-8"))
 
           metadata = json.loads(Path(paths[0]).read_text(encoding="utf-8"))
-          assert metadata["version"] == "0.7.9", metadata["version"]
+          assert metadata["version"] == "0.8.0", metadata["version"]
           mixins = json.loads(Path(paths[1]).read_text(encoding="utf-8"))
           assert "SodiumWorldRendererMixin" in mixins["client"]
+          assert "SodiumRenderSectionAccessMixin" in mixins["client"]
           print("Packaged JSON metadata is valid; mod version:", metadata["version"])
           PY
 
