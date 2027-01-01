@@ -4,7 +4,6 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,8 +12,8 @@ import java.util.Locale;
 import java.util.Properties;
 
 /**
- * Controls the number of threads used by Sodium's existing chunk-mesh worker pool.
- * It deliberately does not create a second executor or move OpenGL work off-thread.
+ * Controls the number of threads used by Sodium's existing chunk-mesh worker pool
+ * and loads UltraCull's optional vertical-render settings.
  */
 public final class ChunkWorkerPolicy {
     private static final String CONFIG_NAME = "ultracull.properties";
@@ -39,7 +38,12 @@ public final class ChunkWorkerPolicy {
                         + "# auto = reserve one logical processor for the Minecraft client (default)\n"
                         + "# all = use Sodium's full available-processor count\n"
                         + "# Or set a fixed positive integer, for example: chunk_workers=3\n"
-                        + "chunk_workers=auto\n";
+                        + "chunk_workers=auto\n\n"
+                        + "# Optional vertical section render window (client render only).\n"
+                        + "# false = render the full vertical world (default); true = render a moving vertical band.\n"
+                        + "# The default band is 8 of 16 vertical sections (128 blocks). Press V to toggle in-game.\n"
+                        + "vertical_rendering=false\n"
+                        + "vertical_render_sections=8\n";
                 try {
                     Files.write(config, template.getBytes(StandardCharsets.UTF_8),
                             StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
@@ -53,15 +57,32 @@ public final class ChunkWorkerPolicy {
             }
         } catch (IOException error) {
             System.err.println("[UltraCull] Could not read " + config
-                    + "; using automatic Sodium worker count. " + error.getMessage());
+                    + "; using automatic worker count and full vertical rendering. "
+                    + error.getMessage());
         }
 
         String requested = properties.getProperty("chunk_workers", "auto");
         mode = requested == null ? "auto" : requested.trim().toLowerCase(Locale.ROOT);
         workerLimit = WorkerCountMath.calculate(availableProcessors, mode);
 
+        boolean verticalEnabled = Boolean.parseBoolean(
+                properties.getProperty("vertical_rendering", "false").trim());
+        int verticalSections = parseVerticalSections(
+                properties.getProperty("vertical_render_sections", "8"));
+        VerticalSectionRenderer.configureFromConfig(verticalEnabled, verticalSections);
+
         System.out.println("[UltraCull] Sodium chunk workers: " + workerLimit + "/"
                 + availableProcessors + " (chunk_workers=" + mode + ")");
+        System.out.println("[UltraCull] Vertical render window: "
+                + (verticalEnabled ? "ON" : "OFF") + " (" + verticalSections + "/16 sections)");
+    }
+
+    private static int parseVerticalSections(String value) {
+        try {
+            return VerticalSectionWindowMath.clampWindowSections(Integer.parseInt(value.trim()));
+        } catch (RuntimeException invalid) {
+            return 8;
+        }
     }
 
     /** Called by the optional Sodium ChunkBuilder Mixin when the pool is constructed. */

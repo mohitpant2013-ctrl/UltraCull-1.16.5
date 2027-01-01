@@ -4,5 +4,6 @@
   "key.ultracull.hud": "Toggle UltraCull HUD",
   "key.ultracull.block_mesh": "Toggle Experimental Per-Block Mesh Culling",
   "key.ultracull.progressive_uploads": "Toggle Progressive Chunk Mesh Uploads",
+  "key.ultracull.vertical_window": "Toggle Vertical Section Render Window",
   "category.ultracull": "UltraCull"
 }

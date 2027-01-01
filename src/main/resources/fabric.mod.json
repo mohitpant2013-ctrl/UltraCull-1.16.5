@@ -3,7 +3,7 @@
   "id": "ultracull",
   "version": "${version}",
   "name": "UltraCull",
-  "description": "Client-side culling, progressive Sodium chunk-mesh uploads, and configurable Sodium chunk worker scheduling for Minecraft 1.16.5.",
+  "description": "Client-side culling, progressive Sodium chunk-mesh uploads, configurable Sodium worker scheduling, and camera-relative vertical section rendering for Minecraft 1.16.5.",
   "authors": [
     "UltraCull Project"
   ],

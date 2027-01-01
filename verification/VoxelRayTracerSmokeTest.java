@@ -9,7 +9,7 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
-/** Regression suite for the allocation-free voxel DDA, upload batching, and worker policy. */
+/** Regression suite for DDA, progressive uploads, worker policy and vertical render windows. */
 public final class VoxelRayTracerSmokeTest {
     private static void check(String name, boolean condition) {
         if (!condition) throw new AssertionError(name);
@@ -119,13 +119,12 @@ public final class VoxelRayTracerSmokeTest {
 
         verifyProgressiveUploadBatches();
         verifyWorkerCountPolicy();
+        verifyVerticalWindowMath();
     }
 
     private static void verifyProgressiveUploadBatches() {
         List<Integer> pending = new ArrayList<>();
-        for (int i = 0; i < 53; i++) {
-            pending.add(i);
-        }
+        for (int i = 0; i < 53; i++) pending.add(i);
 
         Iterator<Integer> source = pending.iterator();
         List<Integer> uploaded = new ArrayList<>();
@@ -168,5 +167,33 @@ public final class VoxelRayTracerSmokeTest {
                 WorkerCountMath.calculate(8, "invalid") == 7);
         check("zero processor reports are safely clamped",
                 WorkerCountMath.calculate(0, "all") == 1);
+    }
+
+    private static void verifyVerticalWindowMath() {
+        int[] atLow = VerticalSectionWindowMath.calculateWindow(0, 8);
+        check("vertical window clamps to bottom world sections",
+                atLow[0] == 0 && atLow[1] == 7);
+
+        int[] middle = VerticalSectionWindowMath.calculateWindow(8, 8);
+        check("vertical window follows camera through middle sections",
+                middle[0] == 4 && middle[1] == 11);
+
+        int[] atHigh = VerticalSectionWindowMath.calculateWindow(15, 8);
+        check("vertical window clamps to top world sections",
+                atHigh[0] == 8 && atHigh[1] == 15);
+
+        int[] full = VerticalSectionWindowMath.calculateWindow(8, 16);
+        check("16-section window keeps the full vertical world",
+                full[0] == 0 && full[1] == 15);
+
+        check("section below active band is skipped",
+                !VerticalSectionWindowMath.isInside(3, middle[0], middle[1]));
+        check("section inside active band stays visible",
+                VerticalSectionWindowMath.isInside(6, middle[0], middle[1]));
+        check("section above active band is skipped",
+                !VerticalSectionWindowMath.isInside(12, middle[0], middle[1]));
+        check("requested vertical window is clamped to 1..16 sections",
+                VerticalSectionWindowMath.clampWindowSections(100) == 16
+                        && VerticalSectionWindowMath.clampWindowSections(0) == 1);
     }
 }

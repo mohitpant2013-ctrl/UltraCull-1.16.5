@@ -2,6 +2,7 @@ package dev.mohit.ultracull.mixin;
 
 import dev.mohit.ultracull.UltraCullBlockMeshCulling;
 import dev.mohit.ultracull.UltraCullCullingEngine;
+import dev.mohit.ultracull.VerticalSectionRenderer;
 import net.minecraft.client.render.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -20,6 +21,7 @@ public abstract class ChunkRenderManagerMixin {
                                                int frame, boolean spectator, CallbackInfo ci) {
         UltraCullCullingEngine.beginFrame(camera);
         UltraCullBlockMeshCulling.beginFrame(camera);
+        VerticalSectionRenderer.beginFrame(camera);
     }
 
     @Inject(method = "update", at = @At("HEAD"), remap = false, require = 0)
@@ -27,6 +29,19 @@ public abstract class ChunkRenderManagerMixin {
                                                 int frame, boolean spectator, CallbackInfo ci) {
         UltraCullCullingEngine.beginFrame(camera);
         UltraCullBlockMeshCulling.beginFrame(camera);
+        VerticalSectionRenderer.beginFrame(camera);
+    }
+
+    /**
+     * Skip rebuild scheduling as well as list insertion for sections outside
+     * the vertical window. The world chunk itself remains loaded in memory.
+     */
+    @Inject(method = "addChunk", at = @At("HEAD"), cancellable = true,
+            remap = false, require = 0)
+    private void ultracull$skipOutsideVerticalWindow(@Coerce Object render, CallbackInfo ci) {
+        if (VerticalSectionRenderer.shouldSkip(render)) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "updateGraph", at = @At("TAIL"), remap = false, require = 0)
@@ -44,7 +59,8 @@ public abstract class ChunkRenderManagerMixin {
     @Inject(method = "addChunkToRenderLists", at = @At("HEAD"), cancellable = true,
             remap = false, require = 0)
     private void ultracull$skipFullyOccludedSection(@Coerce Object render, CallbackInfo ci) {
-        if (UltraCullCullingEngine.shouldCull(render)) {
+        // Compatibility fallback if this Sodium version lacks the addChunk hook.
+        if (VerticalSectionRenderer.shouldSkip(render) || UltraCullCullingEngine.shouldCull(render)) {
             ci.cancel();
         }
     }

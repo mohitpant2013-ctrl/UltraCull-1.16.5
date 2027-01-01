@@ -17,6 +17,7 @@ public final class UltraCullClient implements ClientModInitializer {
     private static KeyBinding hudKey;
     private static KeyBinding blockMeshKey;
     private static KeyBinding progressiveUploadsKey;
+    private static KeyBinding verticalWindowKey;
     private static boolean hudVisible;
 
     @Override
@@ -38,6 +39,9 @@ public final class UltraCullClient implements ClientModInitializer {
                 "category.ultracull"));
         progressiveUploadsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.ultracull.progressive_uploads", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_U,
+                "category.ultracull"));
+        verticalWindowKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.ultracull.vertical_window", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V,
                 "category.ultracull"));
 
         ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> {
@@ -76,6 +80,12 @@ public final class UltraCullClient implements ClientModInitializer {
                         + (ProgressiveChunkUploads.isEnabled()
                         ? "ON (max " + ProgressiveChunkUploads.MAX_UPLOADS_PER_FRAME + "/frame)"
                         : "OFF"));
+            }
+            while (verticalWindowKey.wasPressed()) {
+                boolean active = VerticalSectionRenderer.toggleEnabled();
+                sendMessage(client, "Vertical section window: "
+                        + (active ? "ON (" + VerticalSectionRenderer.getWindowSections()
+                        + "/16 sections)" : "OFF (full vertical rendering)"));
             }
         });
 
@@ -116,6 +126,12 @@ public final class UltraCullClient implements ClientModInitializer {
                     ? ChunkWorkerPolicy.getWorkerLimit() + "/" + ChunkWorkerPolicy.getAvailableProcessors()
                     : "hook unavailable")
                     + " | mode: " + ChunkWorkerPolicy.getMode(), y);
+            y = drawLine(client, matrices, "Vertical render: "
+                    + (VerticalSectionRenderer.isEnabled()
+                    ? "ON [" + VerticalSectionRenderer.getMinSection() + "-"
+                    + VerticalSectionRenderer.getMaxSection() + "]"
+                    : "OFF/full") + " | skipped: "
+                    + VerticalSectionRenderer.getSkippedThisFrame() + " | V: toggle", y);
             y = drawLine(client, matrices, "Chunk uploads: "
                     + (ProgressiveChunkUploads.isEnabled()
                     ? "progressive ON (" + ProgressiveChunkUploads.MAX_UPLOADS_PER_FRAME + "/frame)"
