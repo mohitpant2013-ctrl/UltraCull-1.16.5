@@ -37,6 +37,25 @@ jobs:
       - name: Build mod and run regression checks
         run: gradle --no-daemon clean build verifyDda
 
+      - name: Validate packaged JSON metadata
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          paths = [
+              "build/resources/main/fabric.mod.json",
+              "build/resources/main/ultracull.mixins.json",
+              "build/resources/main/assets/ultracull/lang/en_us.json",
+          ]
+          for path in paths:
+              json.loads(Path(path).read_text(encoding="utf-8"))
+
+          metadata = json.loads(Path(paths[0]).read_text(encoding="utf-8"))
+          assert metadata["version"] == "0.7.4", metadata["version"]
+          print("Packaged JSON metadata is valid; mod version:", metadata["version"])
+          PY
+
       - name: Upload mod JAR
         uses: actions/upload-artifact@v7
         with:
