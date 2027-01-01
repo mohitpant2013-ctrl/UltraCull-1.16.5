@@ -1,6 +1,17 @@
-# UltraCull 0.7.8 — Minecraft 1.16.5 Fabric + Sodium
+# UltraCull 0.7.9 — Minecraft 1.16.5 Fabric + Sodium
 
 UltraCull is an experimental client-side rendering addon for Minecraft 1.16.5.
+
+## Idle render-path cleanup
+
+The normal configuration leaves section occlusion and per-block mesh suppression OFF. The previous implementation still did unnecessary work in that state: it cleared the full section-visibility cache as the camera moved, created a block-culling camera snapshot every renderer update, and requested cache invalidation for ordinary block changes.
+
+- Skip section-cache clears when section culling is OFF; enabling/disabling the feature still invalidates cached results.
+- Skip cache clears when the cache is empty.
+- Do not allocate a block-culling camera snapshot while that feature is OFF and no previously omitted meshes need restoration.
+- Ignore world-block invalidations when block-mesh culling is idle and there are no omitted meshes to restore.
+
+These are CPU-side overhead removals, not a guaranteed FPS multiplier. The optional culling features remain opt-in because ray testing can cost more CPU than it saves in open areas.
 
 ## Vertex precision compatibility
 
