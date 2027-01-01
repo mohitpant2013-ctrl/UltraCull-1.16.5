@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 — Aggressive chunk workload reduction
+
+- Add an 8-chunk square horizontal render cap by default; skip Sodium section submission and rebuild scheduling outside the configured radius.
+- Add G toggle and HUD counters to restore full configured view distance instantly.
+- Use a direct Mixin accessor for RenderSection X/Z instead of reflection in the section hot path; accessor mismatch fails open.
+- Fix worker policy: explicit "all"/"max" and positive fixed counts override Sodium's optimal count, while "auto" preserves Sodium's default with an available-processors-minus-one ceiling.
+- Add regression coverage for radius boundaries, negative coordinates, worker overrides and auto ceilings.
+- Does not unload chunk data or change networking. Distant terrain is intentionally hidden outside the cap.
+- No benchmark FPS multiplier is claimed; actual gain depends on configured render distance and whether chunk drawing is the bottleneck.
+
 ## 0.7.9 — Remove idle culling overhead
 
 - Avoid clearing the section-visibility cache while section culling is disabled; still invalidate it whenever the feature is active and the camera/world changes.
