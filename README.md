@@ -12,7 +12,7 @@ UltraCull is an experimental client-side addon. Sodium already performs frustum 
 - Precise: 80 ray tests/frame and a best-effort 0.35 ms ceiling.
 - Uncertain or over-budget visibility checks always fail open.
 
-These are CPU work limits, not FPS guarantees. Section visibility now uses the shared allocation-free voxel DDA instead of constructing a `RaycastContext`, endpoint `Vec3d`, and `BlockHitResult` for every sample. It checks loaded chunks and the camera's starting voxel, and fails open when the path is uncertain. Per-block mode also performs DDA checks during mesh builds and may cause extra rebuild work; leave it off unless testing shows a benefit.
+These are CPU work limits, not FPS guarantees. Section visibility now uses the shared allocation-free voxel DDA instead of constructing a `RaycastContext`, endpoint `Vec3d`, and `BlockHitResult` for every sample. It checks loaded chunks and the camera's starting voxel, and fails open when the path is uncertain. The adapter is only initialized while section culling is enabled, so the default OFF path adds no per-frame block-state lookup. Per-block mode also performs DDA checks during mesh builds and may cause extra rebuild work; leave it off unless testing shows a benefit.
 
 ## Compatibility targets
 

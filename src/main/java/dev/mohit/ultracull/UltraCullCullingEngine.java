@@ -168,9 +168,15 @@ public final class UltraCullCullingEngine {
             return;
         }
 
-        SECTION_RAY_ACCESS.setWorld(world);
-        cameraVoxelClear = SECTION_RAY_ACCESS.isCameraVoxelClear(
-                cameraPos.x, cameraPos.y, cameraPos.z);
+        if (enabled) {
+            SECTION_RAY_ACCESS.setWorld(world);
+            cameraVoxelClear = SECTION_RAY_ACCESS.isCameraVoxelClear(
+                    cameraPos.x, cameraPos.y, cameraPos.z);
+        } else {
+            // Keep the default/off path free of the added block-state lookup.
+            SECTION_RAY_ACCESS.setWorld(null);
+            cameraVoxelClear = false;
+        }
 
         // Occlusion from a fixed camera position is independent of camera yaw/pitch.
         // Do not throw away the cache just because the player looks around.

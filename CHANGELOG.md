@@ -6,6 +6,7 @@
 - Reused a single mutable `BlockPos` and scalar endpoints instead of allocating `Vec3d`, `RaycastContext`, and `BlockHitResult` objects for every ray.
 - Added loaded-chunk and camera-voxel guards; uncertain or unloaded ray paths fail open.
 - Raised the section-ray traversal cap to 128 voxel steps and added long-ray DDA regression checks.
+- Keep the new camera-voxel lookup behind the section-culling toggle so the default OFF path adds no world-state lookup.
 - No FPS gain is claimed until the same-scene in-game benchmark is run.
 
 ## 0.5.0 — 23 targeted enhancements
