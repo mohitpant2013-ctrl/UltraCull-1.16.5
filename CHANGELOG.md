@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.8 — High-precision Sodium chunk vertices
+
+- Add opt-in high_precision_vertices=true for Sodium 0.1.0 and 0.2.0.
+- Before Sodium creates its world renderer, disable the compact 16-bit chunk vertex format and select the single-precision position/texture format.
+- This can reduce precision-related z-fighting/shimmer with some resource packs. It is not an anti-aliasing/MSAA switch.
+- Full-precision vertices use a larger 32-byte stride instead of the compact 20-byte stride, increasing mesh memory and GPU bandwidth; default remains OFF.
+- Add HUD status and fail-open reflection handling. No FPS gain is claimed for this visual compatibility mode.
+
 ## 0.7.7 — Sodium chunk-draw fast paths
 
 - Optimize Sodium's reusable chunk render-list reset: clear live graphics-state references but skip zeroing the primitive face-mask array; list size prevents stale values from being read and every new entry overwrites its mask.
@@ -13,15 +21,15 @@
 - Default window: 8 sections (128 blocks); follows camera Y as the player descends or ascends.
 - Skip outside-window chunk rebuild scheduling via Sodium's render-manager addChunk path; retain a render-list fallback hook for Sodium variants without that method.
 - Added 2-block hysteresis to reduce switching at section boundaries.
-- Added V toggle, `.minecraft/config/ultracull.properties` settings and HUD counters.
+- Added V toggle, ultracull.properties settings and HUD counters.
 - Does not unload world chunks or change network loading; it suppresses mesh building and rendering outside the active vertical band.
 - Added vertical window math regression checks. No FPS gain is claimed until in-game profiling.
 
 ## 0.7.5 — Configurable Sodium worker scheduling
 
-- Added optional Mixin for Sodium's existing `ChunkBuilder.getOptimalThreadCount()` method.
-- Default `chunk_workers=auto` leaves one logical processor available to Minecraft's client/render thread while retaining at least one chunk-mesh worker.
-- Support `all` or a fixed positive thread count in `.minecraft/config/ultracull.properties`.
+- Added optional Mixin for Sodium's existing ChunkBuilder.getOptimalThreadCount() method.
+- Default chunk_workers=auto leaves one logical processor available to Minecraft's client/render thread while retaining at least one chunk-mesh worker.
+- Support all or a fixed positive thread count in ultracull.properties.
 - Display selected worker limit and hook status in the HUD.
 - No competing executor is created; mesh generation remains on Sodium's worker pool and OpenGL uploads remain on the render thread.
 - Regression tests cover auto, all, fixed, invalid and low-core policies.
@@ -43,7 +51,7 @@
 
 ## 0.7.1 — Runtime crash fix
 
-- Remove unsupported `@At("THROW")` injection and enforce per-build time budget.
+- Remove unsupported At.THROW injection and enforce per-build time budget.
 
 ## 0.7.0 — Mesh rebuild reduction
 

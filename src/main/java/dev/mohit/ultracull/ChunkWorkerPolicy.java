@@ -11,10 +11,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.Locale;
 import java.util.Properties;
 
-/**
- * Controls the number of threads used by Sodium's existing chunk-mesh worker pool
- * and loads UltraCull's optional vertical-render settings.
- */
+/** Loads UltraCull's Sodium worker, vertical-render and vertex-precision settings. */
 public final class ChunkWorkerPolicy {
     private static final String CONFIG_NAME = "ultracull.properties";
     private static volatile int workerLimit = WorkerCountMath.calculate(
@@ -43,7 +40,10 @@ public final class ChunkWorkerPolicy {
                         + "# false = render the full vertical world (default); true = render a moving vertical band.\n"
                         + "# The default band is 8 of 16 vertical sections (128 blocks). Press V to toggle in-game.\n"
                         + "vertical_rendering=false\n"
-                        + "vertical_render_sections=8\n";
+                        + "vertical_render_sections=8\n\n"
+                        + "# Use full-precision Sodium chunk vertices to reduce compact-format precision artifacts.\n"
+                        + "# Can reduce FPS slightly and use more GPU memory/bandwidth; restart after changing.\n"
+                        + "high_precision_vertices=false\n";
                 try {
                     Files.write(config, template.getBytes(StandardCharsets.UTF_8),
                             StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
@@ -57,7 +57,7 @@ public final class ChunkWorkerPolicy {
             }
         } catch (IOException error) {
             System.err.println("[UltraCull] Could not read " + config
-                    + "; using automatic worker count and full vertical rendering. "
+                    + "; using automatic worker count and default rendering settings. "
                     + error.getMessage());
         }
 
@@ -71,10 +71,16 @@ public final class ChunkWorkerPolicy {
                 properties.getProperty("vertical_render_sections", "8"));
         VerticalSectionRenderer.configureFromConfig(verticalEnabled, verticalSections);
 
+        boolean fullPrecisionVertices = Boolean.parseBoolean(
+                properties.getProperty("high_precision_vertices", "false").trim());
+        VertexPrecisionPolicy.configure(fullPrecisionVertices);
+
         System.out.println("[UltraCull] Sodium chunk workers: " + workerLimit + "/"
                 + availableProcessors + " (chunk_workers=" + mode + ")");
         System.out.println("[UltraCull] Vertical render window: "
                 + (verticalEnabled ? "ON" : "OFF") + " (" + verticalSections + "/16 sections)");
+        System.out.println("[UltraCull] Full-precision Sodium chunk vertices: "
+                + (fullPrecisionVertices ? "requested" : "OFF (Sodium default)"));
     }
 
     private static int parseVerticalSections(String value) {
