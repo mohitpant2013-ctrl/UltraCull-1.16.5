@@ -9,6 +9,9 @@
     "ChunkRenderRebuildTaskMixin",
     "ChunkBuilderMixin",
     "ChunkBuilderWorkerMixin",
+    "ChunkRenderListMixin",
+    "ChunkRenderListIteratorMixin",
+    "MultidrawChunkRenderBackendMixin",
     "BlockRendererMixin",
     "WorldMixin"
   ],

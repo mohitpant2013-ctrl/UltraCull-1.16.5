@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Compile mod and run DDA checks
+    name: Compile mod and run regression checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -52,7 +52,7 @@ jobs:
               json.loads(Path(path).read_text(encoding="utf-8"))
 
           metadata = json.loads(Path(paths[0]).read_text(encoding="utf-8"))
-          assert metadata["version"] == "0.7.6", metadata["version"]
+          assert metadata["version"] == "0.7.7", metadata["version"]
           print("Packaged JSON metadata is valid; mod version:", metadata["version"])
           PY
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.7 — Sodium chunk-draw fast paths
+
+- Optimize Sodium's reusable chunk render-list reset: clear live graphics-state references but skip zeroing the primitive face-mask array; list size prevents stale values from being read and every new entry overwrites its mask.
+- In Sodium 0.2.0's multi-draw backend, retain region cleanup but skip empty-layer batch construction and empty uniform/indirect-command uploads.
+- Keep all non-empty visible chunk submissions unchanged. The empty-layer hook fails open on implementations without the iterator bridge.
+- No FPS gain is claimed until an in-game benchmark measures it.
+
 ## 0.7.6 — Camera-following vertical section window
 
 - Added optional camera-relative vertical section window for Minecraft 1.16.5's 16 vertical sections.

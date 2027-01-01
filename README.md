@@ -1,4 +1,4 @@
-# UltraCull 0.7.6 — Minecraft 1.16.5 Fabric + Sodium
+# UltraCull 0.7.7 — Minecraft 1.16.5 Fabric + Sodium
 
 UltraCull is an experimental client-side rendering addon for Minecraft 1.16.5.
 
@@ -23,6 +23,13 @@ vertical_render_sections=8
 Set `vertical_rendering=true` to enable it on launch. `vertical_render_sections` accepts 1–16; 16 means the full vertical range and effectively disables vertical skipping. Restart the game after editing the file.
 
 This is vertical render-distance reduction, not true half-chunk network loading. It can reduce mesh work and GPU-visible section count in tall worlds, but it does not guarantee higher average FPS and can hide distant terrain.
+
+## Sodium chunk drawing fast paths
+
+- Sodium's reusable `ChunkRenderList` now clears live graphics-state references without also zeroing the primitive face-mask array. The list's size makes old masks unreachable, and each new list insertion overwrites its mask.
+- On Sodium 0.2.0's multi-draw backend, region cleanup still runs, but empty render layers skip batch construction and empty uniform/indirect-command buffer uploads.
+- Non-empty visible chunk submissions are left unchanged. Sodium's one-shot backend is not patched because its empty iterator already skips per-section work.
+- This targets CPU/driver submission overhead; it does not promise a particular FPS gain and still needs an in-game benchmark.
 
 ## Sodium worker configuration
 
@@ -67,13 +74,3 @@ Compare the same world, camera position, render distance, graphics settings and 
 4. Vertical window on (16 sections, effectively full height).
 
 Also verify that terrain reappears correctly when moving above and below the window.
-
-## 0.7.6 — Camera-following vertical section window
-
-- Added an optional camera-relative vertical render window over the 16 sections in Minecraft 1.16.5.
-- Default window is 8 sections (128 blocks), follows the player's camera Y and shifts as the player ascends/descends.
-- Skip outside-window Sodium section scheduling before mesh rebuild and also guard render-list insertion as a compatibility fallback.
-- Add 2-block hysteresis to reduce rapid boundary flipping.
-- Add V key toggle, config properties and HUD visibility counters.
-- Preserve client-world chunk data; this is a render/build suppression feature, not network chunk loading.
-- Add pure regression tests for window sizing, world-boundary clamping and window membership.
