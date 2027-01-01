@@ -22,7 +22,7 @@ public final class UltraCullClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // Load the policy before Sodium constructs its chunk worker pool.
+        // Load policies before Sodium creates its worker pool or world renderer.
         ChunkWorkerPolicy.load();
 
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -136,6 +136,8 @@ public final class UltraCullClient implements ClientModInitializer {
                     + (ProgressiveChunkUploads.isEnabled()
                     ? "progressive ON (" + ProgressiveChunkUploads.MAX_UPLOADS_PER_FRAME + "/frame)"
                     : "progressive OFF") + " | U: toggle", y);
+            y = drawLine(client, matrices, "Chunk vertices: "
+                    + VertexPrecisionPolicy.getStatus(), y);
             y = drawLine(client, matrices, "Budget fallbacks: "
                     + UltraCullBlockMeshCulling.getBudgetFallbacks()
                     + " | B: block mesh  O: section  P: quality  H: HUD", y);
