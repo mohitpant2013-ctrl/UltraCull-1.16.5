@@ -1,4 +1,4 @@
-# UltraCull 0.7.2 — Minecraft 1.16.5 Fabric + Sodium
+# UltraCull 0.7.3 — Minecraft 1.16.5 Fabric + Sodium
 
 UltraCull is an experimental client-side addon. Sodium already performs frustum and face culling, so extra occlusion tests can cost more CPU time than they save on some systems.
 
@@ -12,7 +12,7 @@ UltraCull is an experimental client-side addon. Sodium already performs frustum 
 - Precise: 80 ray tests/frame and a best-effort 0.35 ms ceiling.
 - Uncertain or over-budget visibility checks always fail open.
 
-These are CPU work limits, not FPS guarantees. World raycasts still run on the render-list path when section culling is enabled. Per-block mode performs DDA checks during mesh builds and may cause extra rebuild work; leave it off unless testing shows a benefit.
+These are CPU work limits, not FPS guarantees. Section visibility now uses the shared allocation-free voxel DDA instead of constructing a `RaycastContext`, endpoint `Vec3d`, and `BlockHitResult` for every sample. It checks loaded chunks and the camera's starting voxel, and fails open when the path is uncertain. Per-block mode also performs DDA checks during mesh builds and may cause extra rebuild work; leave it off unless testing shows a benefit.
 
 ## Compatibility targets
 
@@ -70,3 +70,12 @@ These changes reduce overhead and rebuild churn; they are not an FPS guarantee. 
 
 - Replace the per-update `CameraBucket` object allocation and equality/hash work with three primitive coordinate comparisons.
 - Preserve the same whole-block camera bucket boundaries and refresh behavior; this is a small CPU/allocation reduction, not a promised FPS increase.
+
+
+## 0.7.3 — Section-ray allocation reduction
+
+- Replace per-sample Minecraft `world.raycast` calls with the existing allocation-free voxel DDA traversal.
+- Reuse one mutable block position for voxel reads, avoiding per-step `BlockPos` allocation.
+- Check loaded chunks and fail open across unknown/unloaded data; do not cull when the camera starts inside an opaque full cube.
+- Extend the section DDA traversal ceiling to 128 steps so long candidate rays are not prematurely abandoned.
+- Add regression checks for long-distance DDA traversal. This is an implementation optimization, not a measured FPS claim.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.3 — Section-ray allocation reduction
+
+- Replaced per-sample `World.raycast` calls with the existing allocation-free voxel DDA for section visibility checks.
+- Reused a single mutable `BlockPos` and scalar endpoints instead of allocating `Vec3d`, `RaycastContext`, and `BlockHitResult` objects for every ray.
+- Added loaded-chunk and camera-voxel guards; uncertain or unloaded ray paths fail open.
+- Raised the section-ray traversal cap to 128 voxel steps and added long-ray DDA regression checks.
+- No FPS gain is claimed until the same-scene in-game benchmark is run.
+
 ## 0.5.0 — 23 targeted enhancements
 
 1. Replaced boxed `Long`/`Boolean` visibility entries with a fixed-size primitive cache.

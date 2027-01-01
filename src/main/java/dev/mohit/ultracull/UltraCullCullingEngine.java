@@ -6,11 +6,8 @@ import dev.mohit.ultracull.math.VectorMath;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 
 import java.lang.reflect.Method;
@@ -57,6 +54,8 @@ public final class UltraCullCullingEngine {
     private static final double MIN_CULL_DISTANCE_SQUARED = 24.0D * 24.0D;
     private static final int MAX_CACHE_ENTRIES = 8192;
     private static final double CAMERA_POSITION_EPSILON = 0.035D;
+    private static final int MAX_SECTION_RAY_STEPS = 128;
+    private static final SectionRayAccess SECTION_RAY_ACCESS = new SectionRayAccess();
         // Opt-in: Sodium already performs frustum/face culling; extra occlusion work must prove useful first.
     private static volatile boolean enabled = false;
     private static volatile Quality quality = Quality.FAST;
@@ -67,6 +66,7 @@ public final class UltraCullCullingEngine {
     private static double previousZ;
         private static World previousWorld;
     private static boolean cameraMovedThisFrame;
+    private static boolean cameraVoxelClear;
 
     private static int raycastsThisFrame;
     private static int sectionsConsideredThisFrame;
@@ -162,9 +162,15 @@ public final class UltraCullCullingEngine {
         if (world == null || cameraPos == null) {
             visibilityCache.clear();
             cameraMovedThisFrame = true;
+            cameraVoxelClear = false;
+            SECTION_RAY_ACCESS.setWorld(null);
             previousWorld = world;
             return;
         }
+
+        SECTION_RAY_ACCESS.setWorld(world);
+        cameraVoxelClear = SECTION_RAY_ACCESS.isCameraVoxelClear(
+                cameraPos.x, cameraPos.y, cameraPos.z);
 
         // Occlusion from a fixed camera position is independent of camera yaw/pitch.
         // Do not throw away the cache just because the player looks around.
@@ -191,7 +197,7 @@ public final class UltraCullCullingEngine {
 
         MinecraftClient client = MinecraftClient.getInstance();
         World world = client.world;
-        if (world == null || client.player == null) {
+        if (world == null || client.player == null || !cameraVoxelClear) {
             return false;
         }
 
@@ -289,7 +295,7 @@ public final class UltraCullCullingEngine {
 
         sectionsTestedThisFrame++;
         currentTestBudgetAborted = false;
-        boolean occluded = isEntireSectionOccluded(world, client, minX, minY, minZ,
+        boolean occluded = isEntireSectionOccluded(world, minX, minY, minZ,
                 maxX, maxY, maxZ, quality.grid, quality.margin);
         // A time-budget abort is not a visibility result; do not cache it.
         if (!currentTestBudgetAborted) {
@@ -335,7 +341,7 @@ public final class UltraCullCullingEngine {
                 && java.lang.reflect.Array.getLength(value) > 0;
     }
 
-    private static boolean isEntireSectionOccluded(World world, MinecraftClient client,
+    private static boolean isEntireSectionOccluded(World world,
                                                     int minX, int minY, int minZ,
                                                     int maxX, int maxY, int maxZ,
                                                     int grid, double margin) {
@@ -354,7 +360,7 @@ public final class UltraCullCullingEngine {
         if (start.x < boxMinX || start.x > boxMaxX) {
             sampledAnyFace = true;
             double faceX = start.x < boxMinX ? boxMinX + 0.015D : boxMaxX - 0.015D;
-            if (!testFace(world, client, start, 0, faceX, boxMinY, boxMinZ, boxMaxY, boxMaxZ,
+            if (!testFace(world, start, 0, faceX, boxMinY, boxMinZ, boxMaxY, boxMaxZ,
                     boxMinX, boxMinY, boxMinZ, boxMaxX, boxMaxY, boxMaxZ, grid)) {
                 return false;
             }
@@ -363,7 +369,7 @@ public final class UltraCullCullingEngine {
         if (start.y < boxMinY || start.y > boxMaxY) {
             sampledAnyFace = true;
             double faceY = start.y < boxMinY ? boxMinY + 0.015D : boxMaxY - 0.015D;
-            if (!testFace(world, client, start, 1, faceY, boxMinX, boxMinZ, boxMaxX, boxMaxZ,
+            if (!testFace(world, start, 1, faceY, boxMinX, boxMinZ, boxMaxX, boxMaxZ,
                     boxMinX, boxMinY, boxMinZ, boxMaxX, boxMaxY, boxMaxZ, grid)) {
                 return false;
             }
@@ -372,7 +378,7 @@ public final class UltraCullCullingEngine {
         if (start.z < boxMinZ || start.z > boxMaxZ) {
             sampledAnyFace = true;
             double faceZ = start.z < boxMinZ ? boxMinZ + 0.015D : boxMaxZ - 0.015D;
-            if (!testFace(world, client, start, 2, faceZ, boxMinX, boxMinY, boxMaxX, boxMaxY,
+            if (!testFace(world, start, 2, faceZ, boxMinX, boxMinY, boxMaxX, boxMaxY,
                     boxMinX, boxMinY, boxMinZ, boxMaxX, boxMaxY, boxMaxZ, grid)) {
                 return false;
             }
@@ -381,8 +387,12 @@ public final class UltraCullCullingEngine {
         return sampledAnyFace;
     }
 
-    /** Every boundary-inclusive sample ray must hit an opaque full cube before the section box. */
-    private static boolean testFace(World world, MinecraftClient client, Vec3d start,
+    /**
+     * Every sampled ray must encounter an opaque full cube before it reaches
+     * the expanded section bounds. Scalar endpoints avoid allocating a Vec3d
+     * for every sample.
+     */
+    private static boolean testFace(World world, Vec3d start,
                                     int axis, double faceCoordinate,
                                     double lowA, double lowB, double highA, double highB,
                                     double minX, double minY, double minZ,
@@ -394,17 +404,25 @@ public final class UltraCullCullingEngine {
             for (int b = 0; b < grid; b++) {
                 double sampleB = VectorMath.lerp(lowB + 0.025D, highB - 0.025D,
                         grid == 1 ? 0.5D : (double) b / (grid - 1));
-                Vec3d end;
+                double endX;
+                double endY;
+                double endZ;
                 if (axis == 0) {
-                    end = new Vec3d(faceCoordinate, sampleA, sampleB);
+                    endX = faceCoordinate;
+                    endY = sampleA;
+                    endZ = sampleB;
                 } else if (axis == 1) {
-                    end = new Vec3d(sampleA, faceCoordinate, sampleB);
+                    endX = sampleA;
+                    endY = faceCoordinate;
+                    endZ = sampleB;
                 } else {
-                    end = new Vec3d(sampleA, sampleB, faceCoordinate);
+                    endX = sampleA;
+                    endY = sampleB;
+                    endZ = faceCoordinate;
                 }
 
-                if (!isRayOccludedBeforeBox(world, client, start, end,
-                        minX, minY, minZ, maxX, maxY, maxZ)) {
+                if (!isRayOccludedBeforeBox(start.x, start.y, start.z,
+                        endX, endY, endZ, minX, minY, minZ, maxX, maxY, maxZ)) {
                     return false;
                 }
             }
@@ -412,8 +430,13 @@ public final class UltraCullCullingEngine {
         return true;
     }
 
-    private static boolean isRayOccludedBeforeBox(World world, MinecraftClient client,
-                                                   Vec3d start, Vec3d end,
+    /**
+     * Uses the shared allocation-free DDA instead of constructing a
+     * RaycastContext, endpoint Vec3d, and BlockHitResult for each sample.
+     * Unknown/unloaded chunks and all uncertain cases fail open.
+     */
+    private static boolean isRayOccludedBeforeBox(double startX, double startY, double startZ,
+                                                   double endX, double endY, double endZ,
                                                    double minX, double minY, double minZ,
                                                    double maxX, double maxY, double maxZ) {
         if (cullingStartNanos == 0L || System.nanoTime() - cullingStartNanos >= quality.maxNanos) {
@@ -421,45 +444,109 @@ public final class UltraCullCullingEngine {
             sectionsSkippedByTimeBudgetThisFrame++;
             return false;
         }
-        double entryT = BoundingBoxMath.rayBoxEntryFraction(start.x, start.y, start.z,
-                end.x, end.y, end.z, minX, minY, minZ, maxX, maxY, maxZ);
-        if (Double.isInfinite(entryT) || entryT <= 0.0D) {
+
+        double entryT = BoundingBoxMath.rayBoxEntryFraction(
+                startX, startY, startZ, endX, endY, endZ,
+                minX, minY, minZ, maxX, maxY, maxZ);
+        if (Double.isInfinite(entryT) || entryT <= 0.0D || entryT <= 0.0015D) {
             return false;
         }
 
-        raycastsThisFrame++;
-        BlockHitResult hit = world.raycast(new RaycastContext(
-                start,
-                end,
-                RaycastContext.ShapeType.COLLIDER,
-                RaycastContext.FluidHandling.NONE,
-                client.player
-        ));
-
-        if (hit.getType() != HitResult.Type.BLOCK) {
-            return false;
-        }
-
-        BlockPos hitPos = hit.getBlockPos();
-        BlockState hitState = world.getBlockState(hitPos);
-        if (!hitState.isOpaqueFullCube(world, hitPos)) {
-            return false;
-        }
-
-        double entryBeforeMargin = entryT - 0.0015D;
-        if (entryBeforeMargin <= 0.0D) {
-            return false;
-        }
-        double rayLengthSquared = DistanceMath.euclideanSq(end.x - start.x, end.y - start.y, end.z - start.z);
+        double rayLengthSquared = DistanceMath.euclideanSq(
+                endX - startX, endY - startY, endZ - startZ);
         if (rayLengthSquared < 1.0E-8D) {
             return false;
         }
 
-        // Squared-distance comparison avoids a square root for every raycast.
-        Vec3d hitPosVector = hit.getPos();
-        double hitDistanceSquared = DistanceMath.euclideanSq(hitPosVector.x - start.x,
-                hitPosVector.y - start.y, hitPosVector.z - start.z);
-        return hitDistanceSquared < entryBeforeMargin * entryBeforeMargin * rayLengthSquared;
+        raycastsThisFrame++;
+        SECTION_RAY_ACCESS.beginRay();
+        boolean blocked = VoxelRayTracer.isBlocked(
+                startX, startY, startZ, endX, endY, endZ,
+                floorBlock(endX), floorBlock(endY), floorBlock(endZ),
+                MAX_SECTION_RAY_STEPS, SECTION_RAY_ACCESS);
+
+        // A ray crossing an unloaded chunk cannot establish a continuous
+        // occlusion path, even if a later loaded voxel happens to be opaque.
+        if (SECTION_RAY_ACCESS.hitUnknownChunk()) {
+            return false;
+        }
+
+        // Do not cache a result if the DDA itself consumed the remaining budget.
+        if (System.nanoTime() - cullingStartNanos >= quality.maxNanos) {
+            currentTestBudgetAborted = true;
+            sectionsSkippedByTimeBudgetThisFrame++;
+            return false;
+        }
+        return blocked;
+    }
+
+    private static int floorBlock(double coordinate) {
+        int truncated = (int) coordinate;
+        return coordinate < truncated ? truncated - 1 : truncated;
+    }
+
+    /** Reuses one mutable position; no BlockPos allocation occurs per DDA step. */
+    private static final class SectionRayAccess implements VoxelRayTracer.OcclusionView {
+        private World world;
+        private final BlockPos.Mutable pos = new BlockPos.Mutable();
+        private int lastChunkX;
+        private int lastChunkZ;
+        private boolean lastChunkLoaded;
+        private boolean chunkKnown;
+        private boolean unknownChunk;
+
+        void setWorld(World world) {
+            this.world = world;
+            this.chunkKnown = false;
+            this.unknownChunk = false;
+        }
+
+        void beginRay() {
+            this.chunkKnown = false;
+            this.unknownChunk = false;
+        }
+
+        boolean hitUnknownChunk() {
+            return unknownChunk;
+        }
+
+        boolean isCameraVoxelClear(double x, double y, double z) {
+            if (world == null) return false;
+            int blockX = floorBlock(x);
+            int blockY = floorBlock(y);
+            int blockZ = floorBlock(z);
+            if (!isChunkLoaded(blockX, blockZ)) return false;
+            try {
+                pos.set(blockX, blockY, blockZ);
+                BlockState state = world.getBlockState(pos);
+                return state == null || !state.isOpaqueFullCube(world, pos);
+            } catch (RuntimeException unavailable) {
+                return false;
+            }
+        }
+
+        @Override
+        public boolean isOpaqueFullCube(int x, int y, int z) {
+            if (world == null || !isChunkLoaded(x, z)) {
+                unknownChunk = true;
+                return false;
+            }
+            pos.set(x, y, z);
+            BlockState state = world.getBlockState(pos);
+            return state != null && state.isOpaqueFullCube(world, pos);
+        }
+
+        private boolean isChunkLoaded(int blockX, int blockZ) {
+            int chunkX = blockX >> 4;
+            int chunkZ = blockZ >> 4;
+            if (!chunkKnown || chunkX != lastChunkX || chunkZ != lastChunkZ) {
+                lastChunkX = chunkX;
+                lastChunkZ = chunkZ;
+                lastChunkLoaded = world.isChunkLoaded(chunkX, chunkZ);
+                chunkKnown = true;
+            }
+            return lastChunkLoaded;
+        }
     }
 
     private static long packSectionPos(int x, int y, int z) {

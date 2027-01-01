@@ -51,6 +51,21 @@ public final class VoxelRayTracerSmokeTest {
         check("step limit fails open", !VoxelRayTracer.isBlocked(
                 0.5, 0.5, 0.5, 7.5, 0.5, 0.5, 7, 0, 0, 2, view));
 
+        final boolean[][][] longWorld = new boolean[140][1][1];
+        longWorld[100][0][0] = true;
+        VoxelRayTracer.OcclusionView longView = new VoxelRayTracer.OcclusionView() {
+            @Override public boolean isOpaqueFullCube(int x, int y, int z) {
+                if (x < 0 || x >= longWorld.length || y != 0 || z != 0) {
+                    throw new IndexOutOfBoundsException("outside long test world");
+                }
+                return longWorld[x][y][z];
+            }
+        };
+        check("128-step section DDA detects a distant blocker", VoxelRayTracer.isBlocked(
+                0.5, 0.5, 0.5, 120.015, 0.5, 0.5, 120, 0, 0, 128, longView));
+        check("64-step DDA remains fail-open before a distant blocker", !VoxelRayTracer.isBlocked(
+                0.5, 0.5, 0.5, 120.015, 0.5, 0.5, 120, 0, 0, 64, longView));
+
         check("distance helper uses squared Euclidean distance",
                 DistanceMath.euclideanSq(3.0D, 4.0D, 0.0D) == 25.0D);
         check("distance range helper compares squared values",
