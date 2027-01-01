@@ -9,7 +9,7 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
-/** Small standalone regression suite for the allocation-free voxel DDA and upload batching. */
+/** Regression suite for the allocation-free voxel DDA, upload batching, and worker policy. */
 public final class VoxelRayTracerSmokeTest {
     private static void check(String name, boolean condition) {
         if (!condition) throw new AssertionError(name);
@@ -118,6 +118,7 @@ public final class VoxelRayTracerSmokeTest {
                         && collisionCache.size() <= collisionCache.capacity());
 
         verifyProgressiveUploadBatches();
+        verifyWorkerCountPolicy();
     }
 
     private static void verifyProgressiveUploadBatches() {
@@ -151,5 +152,21 @@ public final class VoxelRayTracerSmokeTest {
         check("disabled progressive uploads pass through the original iterator",
                 ProgressiveChunkUploads.limit(untouched) == untouched);
         ProgressiveChunkUploads.setEnabled(true);
+    }
+
+    private static void verifyWorkerCountPolicy() {
+        check("auto worker mode reserves one processor", WorkerCountMath.calculate(8, "auto") == 7);
+        check("auto worker mode keeps one worker on single-core systems",
+                WorkerCountMath.calculate(1, "auto") == 1);
+        check("all worker mode uses every available processor",
+                WorkerCountMath.calculate(8, "all") == 8);
+        check("fixed worker mode uses the requested count",
+                WorkerCountMath.calculate(8, "3") == 3);
+        check("fixed worker mode is clamped to available processors",
+                WorkerCountMath.calculate(4, "9") == 4);
+        check("invalid worker mode safely falls back to auto",
+                WorkerCountMath.calculate(8, "invalid") == 7);
+        check("zero processor reports are safely clamped",
+                WorkerCountMath.calculate(0, "all") == 1);
     }
 }

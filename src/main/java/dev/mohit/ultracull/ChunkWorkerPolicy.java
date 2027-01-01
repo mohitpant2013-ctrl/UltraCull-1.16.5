@@ -1,0 +1,88 @@
+package dev.mohit.ultracull;
+
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Locale;
+import java.util.Properties;
+
+/**
+ * Controls the number of threads used by Sodium's existing chunk-mesh worker pool.
+ * It deliberately does not create a second executor or move OpenGL work off-thread.
+ */
+public final class ChunkWorkerPolicy {
+    private static final String CONFIG_NAME = "ultracull.properties";
+    private static volatile int workerLimit = WorkerCountMath.calculate(
+            Runtime.getRuntime().availableProcessors(), "auto");
+    private static volatile int availableProcessors = Math.max(1, Runtime.getRuntime().availableProcessors());
+    private static volatile String mode = "auto";
+    private static volatile boolean sodiumHookApplied;
+
+    private ChunkWorkerPolicy() {
+    }
+
+    public static void load() {
+        availableProcessors = Math.max(1, Runtime.getRuntime().availableProcessors());
+        Path config = FabricLoader.getInstance().getConfigDir().resolve(CONFIG_NAME);
+        Properties properties = new Properties();
+
+        try {
+            Files.createDirectories(config.getParent());
+            if (Files.notExists(config)) {
+                String template = "# Sodium chunk mesh worker threads for UltraCull.\n"
+                        + "# auto = reserve one logical processor for the Minecraft client (default)\n"
+                        + "# all = use Sodium's full available-processor count\n"
+                        + "# Or set a fixed positive integer, for example: chunk_workers=3\n"
+                        + "chunk_workers=auto\n";
+                try {
+                    Files.write(config, template.getBytes(StandardCharsets.UTF_8),
+                            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                } catch (java.nio.file.FileAlreadyExistsException ignored) {
+                    // Another initialization path created the file first.
+                }
+            }
+
+            try (Reader reader = Files.newBufferedReader(config, StandardCharsets.UTF_8)) {
+                properties.load(reader);
+            }
+        } catch (IOException error) {
+            System.err.println("[UltraCull] Could not read " + config
+                    + "; using automatic Sodium worker count. " + error.getMessage());
+        }
+
+        String requested = properties.getProperty("chunk_workers", "auto");
+        mode = requested == null ? "auto" : requested.trim().toLowerCase(Locale.ROOT);
+        workerLimit = WorkerCountMath.calculate(availableProcessors, mode);
+
+        System.out.println("[UltraCull] Sodium chunk workers: " + workerLimit + "/"
+                + availableProcessors + " (chunk_workers=" + mode + ")");
+    }
+
+    /** Called by the optional Sodium ChunkBuilder Mixin when the pool is constructed. */
+    public static int constrainSodiumWorkerCount(int sodiumDefault) {
+        sodiumHookApplied = true;
+        return Math.max(1, Math.min(Math.max(1, sodiumDefault), workerLimit));
+    }
+
+    public static int getWorkerLimit() {
+        return workerLimit;
+    }
+
+    public static int getAvailableProcessors() {
+        return availableProcessors;
+    }
+
+    public static String getMode() {
+        return mode;
+    }
+
+    public static boolean isSodiumHookApplied() {
+        return sodiumHookApplied;
+    }
+}

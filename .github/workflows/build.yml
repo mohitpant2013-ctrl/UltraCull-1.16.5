@@ -52,7 +52,7 @@ jobs:
               json.loads(Path(path).read_text(encoding="utf-8"))
 
           metadata = json.loads(Path(paths[0]).read_text(encoding="utf-8"))
-          assert metadata["version"] == "0.7.4", metadata["version"]
+          assert metadata["version"] == "0.7.5", metadata["version"]
           print("Packaged JSON metadata is valid; mod version:", metadata["version"])
           PY
 

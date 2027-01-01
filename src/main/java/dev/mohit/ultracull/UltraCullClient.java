@@ -21,6 +21,9 @@ public final class UltraCullClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // Load the policy before Sodium constructs its chunk worker pool.
+        ChunkWorkerPolicy.load();
+
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.ultracull.toggle", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O,
                 "category.ultracull"));
@@ -108,6 +111,11 @@ public final class UltraCullClient implements ClientModInitializer {
                     + " | pending restore sections: "
                     + UltraCullBlockMeshCulling.getPendingRestoreSections()
                     + " | rebuild queue: " + UltraCullBlockMeshCulling.getPendingRebuilds(), y);
+            y = drawLine(client, matrices, "Sodium workers: "
+                    + (ChunkWorkerPolicy.isSodiumHookApplied()
+                    ? ChunkWorkerPolicy.getWorkerLimit() + "/" + ChunkWorkerPolicy.getAvailableProcessors()
+                    : "hook unavailable")
+                    + " | mode: " + ChunkWorkerPolicy.getMode(), y);
             y = drawLine(client, matrices, "Chunk uploads: "
                     + (ProgressiveChunkUploads.isEnabled()
                     ? "progressive ON (" + ProgressiveChunkUploads.MAX_UPLOADS_PER_FRAME + "/frame)"

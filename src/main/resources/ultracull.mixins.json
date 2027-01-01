@@ -8,6 +8,7 @@
     "ChunkRenderManagerMixin",
     "ChunkRenderRebuildTaskMixin",
     "ChunkBuilderMixin",
+    "ChunkBuilderWorkerMixin",
     "BlockRendererMixin",
     "WorldMixin"
   ],
