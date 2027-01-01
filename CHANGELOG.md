@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.9 — Remove idle culling overhead
+
+- Avoid clearing the section-visibility cache while section culling is disabled; still invalidate it whenever the feature is active and the camera/world changes.
+- Skip no-op invalidation when the section cache is empty, including ordinary world block updates.
+- Avoid allocating a per-frame block-culling camera snapshot while block-mesh culling is disabled and there are no previously omitted meshes to restore.
+- Skip block-visibility invalidation for world edits when block-mesh culling is idle and no restoration work exists.
+- No FPS multiplier is claimed; this removes work from the normal default render path and needs in-game frame-time measurement.
+
 ## 0.7.8 — High-precision Sodium chunk vertices
 
 - Add opt-in high_precision_vertices=true for Sodium 0.1.0 and 0.2.0.
