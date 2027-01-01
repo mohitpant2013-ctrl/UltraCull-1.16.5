@@ -89,6 +89,15 @@ public final class UltraCullBlockMeshCulling {
             cameraSnapshot = null;
             return;
         }
+
+        // The default/off path needs no camera snapshot. Keep one only while
+        // culling is active or previously omitted meshes still need restoring.
+        if (!enabled && !forceRefresh
+                && CULLED_SECTIONS.isEmpty() && PENDING_REBUILDS.isEmpty()) {
+            cameraSnapshot = null;
+            return;
+        }
+
         Vec3d pos = camera.getPos();
         cameraSnapshot = new CameraSnapshot(pos.x, pos.y, pos.z);
     }
@@ -141,7 +150,11 @@ public final class UltraCullBlockMeshCulling {
 
     /** A world/block change can invalidate the opaque paths used by old meshes. */
     public static void invalidateVisibility() {
-        forceRefresh = true;
+        // Ordinary block changes cannot affect a feature that is idle and has
+        // no omitted meshes waiting to be restored.
+        if (enabled || !CULLED_SECTIONS.isEmpty() || !PENDING_REBUILDS.isEmpty()) {
+            forceRefresh = true;
+        }
     }
 
     /**
