@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "ultracull",
-  "version": "\${version}",
+  "version": "${version}",
   "name": "UltraCull",
   "description": "Client-side section occlusion, experimental per-block mesh suppression, and progressive Sodium chunk-mesh uploads for Minecraft 1.16.5.",
   "authors": [
