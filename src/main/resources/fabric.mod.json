@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "ultracull",
-  "version": "${version}",
+  "version": "\${version}",
   "name": "UltraCull",
-  "description": "Experimental section occlusion and camera-aware per-block mesh suppression for Sodium 0.1.0 and 0.2.0 on Minecraft 1.16.5.",
+  "description": "Client-side section occlusion, experimental per-block mesh suppression, and progressive Sodium chunk-mesh uploads for Minecraft 1.16.5.",
   "authors": [
     "UltraCull Project"
   ],

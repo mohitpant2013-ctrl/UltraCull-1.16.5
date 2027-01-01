@@ -4,7 +4,12 @@ import dev.mohit.ultracull.math.BoundingBoxMath;
 import dev.mohit.ultracull.math.DistanceMath;
 import dev.mohit.ultracull.math.VectorMath;
 
-/** Small standalone regression suite for the allocation-free voxel DDA. */
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+
+/** Small standalone regression suite for the allocation-free voxel DDA and upload batching. */
 public final class VoxelRayTracerSmokeTest {
     private static void check(String name, boolean condition) {
         if (!condition) throw new AssertionError(name);
@@ -111,5 +116,40 @@ public final class VoxelRayTracerSmokeTest {
                 collisionCache.get(firstKey) == 0
                         && collisionCache.get(lastInsertedKey) == 2
                         && collisionCache.size() <= collisionCache.capacity());
+
+        verifyProgressiveUploadBatches();
+    }
+
+    private static void verifyProgressiveUploadBatches() {
+        List<Integer> pending = new ArrayList<>();
+        for (int i = 0; i < 53; i++) {
+            pending.add(i);
+        }
+
+        Iterator<Integer> source = pending.iterator();
+        List<Integer> uploaded = new ArrayList<>();
+        boolean bounded = true;
+        int frames = 0;
+
+        while (source.hasNext()) {
+            Iterator<Integer> frameBatch = ProgressiveChunkUploads.limit(source, 7);
+            int count = 0;
+            while (frameBatch.hasNext()) {
+                uploaded.add(frameBatch.next());
+                count++;
+            }
+            bounded &= count > 0 && count <= 7;
+            frames++;
+        }
+
+        check("progressive uploads stay within each frame batch limit", bounded);
+        check("progressive upload batches preserve FIFO order and lose no results",
+                uploaded.equals(pending) && frames == 8);
+
+        ProgressiveChunkUploads.setEnabled(false);
+        Iterator<Integer> untouched = Collections.<Integer>emptyList().iterator();
+        check("disabled progressive uploads pass through the original iterator",
+                ProgressiveChunkUploads.limit(untouched) == untouched);
+        ProgressiveChunkUploads.setEnabled(true);
     }
 }

@@ -16,6 +16,7 @@ public final class UltraCullClient implements ClientModInitializer {
     private static KeyBinding qualityKey;
     private static KeyBinding hudKey;
     private static KeyBinding blockMeshKey;
+    private static KeyBinding progressiveUploadsKey;
     private static boolean hudVisible;
 
     @Override
@@ -31,6 +32,9 @@ public final class UltraCullClient implements ClientModInitializer {
                 "category.ultracull"));
         blockMeshKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.ultracull.block_mesh", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B,
+                "category.ultracull"));
+        progressiveUploadsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.ultracull.progressive_uploads", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_U,
                 "category.ultracull"));
 
         ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> {
@@ -62,6 +66,13 @@ public final class UltraCullClient implements ClientModInitializer {
                 UltraCullBlockMeshCulling.setEnabled(!UltraCullBlockMeshCulling.isEnabled());
                 sendMessage(client, "UltraCull per-block mesh culling: "
                         + (UltraCullBlockMeshCulling.isEnabled() ? "ON (experimental)" : "OFF"));
+            }
+            while (progressiveUploadsKey.wasPressed()) {
+                ProgressiveChunkUploads.setEnabled(!ProgressiveChunkUploads.isEnabled());
+                sendMessage(client, "Progressive chunk mesh uploads: "
+                        + (ProgressiveChunkUploads.isEnabled()
+                        ? "ON (max " + ProgressiveChunkUploads.MAX_UPLOADS_PER_FRAME + "/frame)"
+                        : "OFF"));
             }
         });
 
@@ -97,9 +108,13 @@ public final class UltraCullClient implements ClientModInitializer {
                     + " | pending restore sections: "
                     + UltraCullBlockMeshCulling.getPendingRestoreSections()
                     + " | rebuild queue: " + UltraCullBlockMeshCulling.getPendingRebuilds(), y);
+            y = drawLine(client, matrices, "Chunk uploads: "
+                    + (ProgressiveChunkUploads.isEnabled()
+                    ? "progressive ON (" + ProgressiveChunkUploads.MAX_UPLOADS_PER_FRAME + "/frame)"
+                    : "progressive OFF") + " | U: toggle", y);
             y = drawLine(client, matrices, "Budget fallbacks: "
                     + UltraCullBlockMeshCulling.getBudgetFallbacks()
-                    + " | B: per-block toggle  O: section toggle  P: quality  H: HUD", y);
+                    + " | B: block mesh  O: section  P: quality  H: HUD", y);
         });
     }
 

@@ -7,6 +7,7 @@
   "client": [
     "ChunkRenderManagerMixin",
     "ChunkRenderRebuildTaskMixin",
+    "ChunkBuilderMixin",
     "BlockRendererMixin",
     "WorldMixin"
   ],

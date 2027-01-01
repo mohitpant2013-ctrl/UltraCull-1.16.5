@@ -1,9 +1,18 @@
 # Changelog
 
+## 0.7.4 — Progressive background chunk-mesh uploads
+
+- Added an optional Mixin hook to Sodium's \`ChunkBuilder.performPendingUploads()\` path.
+- Limit each background completed-upload pass to 12 section-mesh results; the underlying queue is only advanced for results consumed by the backend, so pending results carry over to later frames.
+- Leave Sodium's separate important/nearby rebuild-future upload path unchanged.
+- Added the U key toggle and HUD status.
+- Added regression checks for bounded batches, FIFO ordering, and preserving all pending items across successive frames.
+- This spreads render-thread upload work during chunk streaming; it does not throttle network chunk data or server chunk generation and does not claim a measured FPS gain.
+
 ## 0.7.3 — Section-ray allocation reduction
 
-- Replaced per-sample `World.raycast` calls with the existing allocation-free voxel DDA for section visibility checks.
-- Reused a single mutable `BlockPos` and scalar endpoints instead of allocating `Vec3d`, `RaycastContext`, and `BlockHitResult` objects for every ray.
+- Replaced per-sample \`World.raycast\` calls with the existing allocation-free voxel DDA for section visibility checks.
+- Reused a single mutable \`BlockPos\` and scalar endpoints instead of allocating \`Vec3d\`, \`RaycastContext\`, and \`BlockHitResult\` objects for every ray.
 - Added loaded-chunk and camera-voxel guards; uncertain or unloaded ray paths fail open.
 - Raised the section-ray traversal cap to 128 voxel steps and added long-ray DDA regression checks.
 - Keep the new camera-voxel lookup behind the section-culling toggle so the default OFF path adds no world-state lookup.
@@ -11,7 +20,7 @@
 
 ## 0.5.0 — 23 targeted enhancements
 
-1. Replaced boxed `Long`/`Boolean` visibility entries with a fixed-size primitive cache.
+1. Replaced boxed \`Long\`/\`Boolean\` visibility entries with a fixed-size primitive cache.
 2. Added collision-safe direct-mapped cache semantics (a collision only drops a hint).
 3. Stopped invalidating section visibility just because the player looks around.
 4. Kept position/world changes as the cache invalidation triggers.
@@ -68,12 +77,12 @@ Other changes:
 
 ## 0.7.1 — Runtime crash fix and bounded mesh work
 
-- Removed the unsupported `@At("THROW")` injection from the Sodium mesh-task mixin; this was the direct cause of the reported startup failure.
+- Removed the unsupported \`@At("THROW")\` injection from the Sodium mesh-task mixin; this was the direct cause of the reported startup failure.
 - Enforced the per-build nanosecond budget inside the block-mesh ray loop. When the budget expires, the candidate is left visible (fail-open) and no more rays are cast for that check.
 - Kept the worker state lifecycle bounded: a failed build's stale state is replaced at the next build start.
 
 
 ## 0.7.2 — Renderer update-loop allocation reduction
 
-- Removed the per-update `CameraBucket` allocation from Sodium's manager update path.
+- Removed the per-update \`CameraBucket\` allocation from Sodium's manager update path.
 - Compare the camera's whole-block bucket using primitive coordinates while preserving the existing rebuild-trigger semantics.
