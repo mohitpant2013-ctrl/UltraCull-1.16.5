@@ -113,7 +113,10 @@ public final class UltraCullCullingEngine {
     }
 
     public static void invalidateVisibilityCache() {
-        visibilityCache.clear();
+        // Block updates are common; an inactive, empty cache has nothing to invalidate.
+        if (enabled && visibilityCache.size() != 0) {
+            visibilityCache.clear();
+        }
     }
 
     public static int getRaycastsThisFrame() {
@@ -160,7 +163,9 @@ public final class UltraCullCullingEngine {
         MinecraftClient client = MinecraftClient.getInstance();
         World world = client.world;
         if (world == null || cameraPos == null) {
-            visibilityCache.clear();
+            if (enabled && visibilityCache.size() != 0) {
+                visibilityCache.clear();
+            }
             cameraMovedThisFrame = true;
             cameraVoxelClear = false;
             SECTION_RAY_ACCESS.setWorld(null);
@@ -185,7 +190,7 @@ public final class UltraCullCullingEngine {
                 || Math.abs(cameraPos.z - previousZ) > CAMERA_POSITION_EPSILON;
 
         cameraMovedThisFrame = world != previousWorld || cameraMoved;
-        if (cameraMovedThisFrame) {
+        if (enabled && cameraMovedThisFrame && visibilityCache.size() != 0) {
             // Cached occlusion is view-dependent. Never reuse it after a view change.
             visibilityCache.clear();
         }
